@@ -1005,6 +1005,9 @@ const Cloud = {
     const photos = photoRes.data || [];
     const items = itemRes.data || [];
     const s = storeRes.data || {};
+    if(window.__SIAMS_DEBUG_SUB){
+      alert('[DEBUG stores row]\nerror: '+(storeRes.error?JSON.stringify(storeRes.error):'aucune')+'\nid demandé: '+sid+'\nid reçu: '+s.id+'\nplan: '+s.subscription_plan+'\nstatus: '+s.subscription_status+'\nrenewsAt: '+s.subscription_renews_at);
+    }
 
     _cache.store = { name:s.name||'Ma boutique', phone:s.phone||'', slug:s.slug||'', photo:s.photo_url||null, banner:s.banner_url||null,
       description:s.description||"Boutique en ligne spécialisée dans la vente d'articles de qualité, avec livraison rapide et paiement sécurisé à la livraison.",
@@ -1266,11 +1269,20 @@ const Store = {
   /* ---- Statut d'accès courant : essai gratuit / abonnement actif / vérification en cours / expiré ---- */
   access(){
     const now = Date.now();
+    const sub = this.subscription;
+    const planActiveNow = SUBSCRIPTION_PLANS.find(p=>p.key===sub.plan);
+    /* ---- Un abonnement payant actif prend toujours le dessus sur le pass d'essai
+       gratuit : sinon, tant que les 30 jours d'essai ne sont pas écoulés, un
+       abonnement déjà payé reste invisible pour l'utilisateur (pas de badge, espace
+       paiement qui continue de proposer de s'abonner, etc.). ---- */
+    if(sub.status==='active' && planActiveNow && now < sub.renewsAt){
+      if(typeof ThemeUnlock!=='undefined') ThemeUnlock.unlock(sub.plan);
+      return { status:'active', plan:sub.plan, renewsAt:sub.renewsAt, features:planActiveNow.features, label:planActiveNow.label, badge:planActiveNow.badge, contractRef:sub.contractRef, amount:sub.amount, paymentMethod:sub.paymentMethod, activatedAt:sub.activatedAt };
+    }
     const trialEnd = this.trialStartedAt + TRIAL_DAYS*86400000;
     if(now < trialEnd){
       return { status:'trial', daysLeft: Math.max(1, Math.ceil((trialEnd-now)/86400000)), endsAt:trialEnd, features:TRIAL_FEATURES, label:'Pass gratuit', badge:null };
     }
-    const sub = this.subscription;
     const plan = sub.plan ? SUBSCRIPTION_PLANS.find(p=>p.key===sub.plan) : null;
     /* ---- Paiement échelonné journalier : chaque versement déclaré passe par une
        vérification (capture WhatsApp envoyée à SIAMS, validée dans Supabase). En
@@ -1302,8 +1314,8 @@ const Store = {
       return { status:'pending', plan:sub.plan, msLeft:0, features: LOCKED_FEATURES, label: plan?plan.label:'', badge:null };
     }
     if(sub.status==='active' && plan && now < sub.renewsAt){
-      // Habillage visuel : dès que la formule est active (quel que soit le chemin d'activation),
-      // le thème correspondant se déclenche immédiatement — plus besoin d'aller le choisir en réglages.
+      // Filet de sécurité : normalement déjà couvert par le check tout en haut de access(),
+      // mais gardé ici au cas où planActiveNow n'aurait pas été trouvé plus haut pour une raison quelconque.
       if(typeof ThemeUnlock!=='undefined') ThemeUnlock.unlock(sub.plan);
       return { status:'active', plan:sub.plan, renewsAt:sub.renewsAt, features:plan.features, label:plan.label, badge:plan.badge, contractRef:sub.contractRef, amount:sub.amount, paymentMethod:sub.paymentMethod, activatedAt:sub.activatedAt };
     }
@@ -6389,9 +6401,12 @@ async function downloadReceiptPDF(orderId){
   if(!order.receiptNumber){ order.receiptNumber = Utils.genReceiptNumber(); Store.orders = Store.orders.map(o=>o.id===order.id?order:o); }
 
   const items = order.items.map(it=>({ description: it.name, qty: it.qty, unit:'u', unitPrice: it.price, total: it.price*it.qty }));
+  const pay = Store.payment || {};
   const bankLines = [];
-  if(PAYMENT_INFO.djamoNumber) bankLines.push(`Djamo : ${PAYMENT_INFO.djamoNumber}`);
-  bankLines.push(`${PAYMENT_INFO.bankName} : carte se terminant par ${(PAYMENT_INFO.cardNumber||'').slice(-4)}`);
+  if(pay.wave && pay.wave.enabled && pay.wave.number) bankLines.push(`Wave : ${pay.wave.number}`);
+  if(pay.om && pay.om.enabled && pay.om.number) bankLines.push(`Orange Money : ${pay.om.number}`);
+  if(pay.mtn && pay.mtn.enabled && pay.mtn.number) bankLines.push(`MTN Money : ${pay.mtn.number}`);
+  if(!bankLines.length) bankLines.push('Paiement à la livraison');
 
   await renderSIAMSReceiptPDF(doc, {
     receiptNumber: order.receiptNumber,
@@ -6628,6 +6643,7 @@ function initPromoCarousel(){
 
 /* ---------------- Init ---------------- */
 document.addEventListener('DOMContentLoaded', async ()=>{
+  window.__SIAMS_DEBUG_SUB = new URLSearchParams(location.search).get('debugsub')==='1';
   document.getElementById('page-root').innerHTML = Views.loading();
   try{
     /* ---- Vitrine publique : /{slug}[?produit={id}] ---- */
