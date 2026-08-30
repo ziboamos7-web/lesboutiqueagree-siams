@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SIAMS — Console d'administration V62</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* Filet de secours temporaire : affiche toute erreur JS directement à l'écran
+   (utile sur mobile où la console n'est pas accessible facilement). */
+window.addEventListener('error', function(e){
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#DC3B3B;color:#fff;padding:14px 16px;font-family:monospace;font-size:12px;white-space:pre-wrap;';
+  box.textContent = 'Erreur JS : ' + e.message + '\n(fichier: ' + (e.filename||'?') + ', ligne ' + (e.lineno||'?') + ')';
+  document.body.appendChild(box);
+});
+</script>
+<style>
+:root{
+  --ink:#0B0F1A; --paper:#F4F5FA; --surface:#FFFFFF; --surface-alt:#F0F2F8;
+  --border:#E3E6F0; --border-strong:#CDD3E3;
+  --indigo:#0552C7; --indigo-dark:#03356E; --indigo-tint:#EAF1FE;
+  --mango:#FF7A1A; --mango-dark:#C85400; --mango-tint:#FFEEDF;
+  --green:#0E9F6E; --green-tint:#E3F9EF;
+  --red:#DC3B3B; --red-tint:#FCE9E9;
+  --gold:#AD7E2C; --gold-tint:#FBF1DE;
+  --ruby:#8E1537; --ruby-tint:#F7E3E9;
+  --text:#0B0F1A; --text-mid:#5B6479; --text-soft:#9AA1B5;
+  --radius-lg:16px; --radius-md:12px; --radius-sm:9px;
+  --shadow-sm:0 1px 2px rgba(11,15,26,.04), 0 1px 1px rgba(11,15,26,.03);
+  --shadow-md:0 16px 32px -14px rgba(5,82,199,.22);
+  --shadow-modal:0 24px 60px -18px rgba(11,15,26,.35);
+  --font-display:'Plus Jakarta Sans',-apple-system,sans-serif;
+  --font-body:'Manrope',-apple-system,sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+  --sidebar-w:264px; --header-h:60px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{font-family:var(--font-body);background:var(--paper); color:var(--text); min-height:100vh; -webkit-font-smoothing:antialiased;}
+h1,h2,h3{font-family:var(--font-display); margin:0;}
+button{font-family:inherit; cursor:pointer;}
+input,select{font-family:inherit;}
+:focus-visible{outline:2px solid var(--indigo); outline-offset:2px;}
+svg{display:block;}
+
+/* ================= Login ================= */
+#loginScreen{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; position:relative; overflow:hidden;
+  background:
+    radial-gradient(560px 320px at 100% 0%, rgba(5,82,199,.10), transparent 60%),
+    radial-gradient(480px 280px at 0% 100%, rgba(255,122,26,.08), transparent 55%),
+    var(--ink);}
+#loginScreen::before{content:''; position:absolute; inset:0; opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size:36px 36px; mask-image:radial-gradient(600px 420px at 50% 20%, #000, transparent);}
+.login-wrap{position:relative; width:100%; max-width:400px;}
+.login-mark{display:flex; align-items:center; gap:10px; color:#fff; margin-bottom:22px; justify-content:center;}
+.login-mark .dot{width:9px; height:9px; border-radius:50%; background:var(--mango);}
+.login-mark .name{font-family:var(--font-display); font-weight:800; font-size:17px; letter-spacing:-.01em;}
+.login-mark .tag{font-family:var(--font-mono); font-size:10.5px; color:rgba(255,255,255,.5); text-transform:uppercase; letter-spacing:.08em; border-left:1px solid rgba(255,255,255,.25); padding-left:10px; margin-left:2px;}
+.login-card{background:var(--surface); border-radius:var(--radius-lg); box-shadow:var(--shadow-modal); padding:32px 28px; width:100%; border:1px solid rgba(255,255,255,.06);}
+.login-card h1{font-size:19px; margin-bottom:4px;}
+.login-card p.sub{color:var(--text-mid); font-size:13.5px; margin:0 0 22px;}
+.field{margin-bottom:14px;}
+.field label{display:block; font-size:12px; font-weight:700; color:var(--text-mid); margin-bottom:6px; text-transform:uppercase; letter-spacing:.03em;}
+.field input, .field select{width:100%; padding:11.5px 13px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-size:14.5px; background:var(--paper); outline:none; color:var(--text); transition:border-color .15s;}
+.field input:focus, .field select:focus{border-color:var(--indigo); background:var(--surface);}
+.btn{display:inline-flex; align-items:center; justify-content:center; gap:8px; border:none; border-radius:var(--radius-sm); padding:11px 18px; font-weight:700; font-size:14px; transition:background .15s, color .15s, border-color .15s;}
+.btn-primary{background:var(--indigo); color:#fff; width:100%;}
+.btn-primary:hover{background:var(--indigo-dark);}
+.btn-primary:disabled{opacity:.6; cursor:default;}
+.btn-ghost{background:var(--indigo-tint); color:var(--indigo-dark);}
+.btn-ghost:hover{background:#DCE9FE;}
+.btn-danger{background:transparent; color:var(--red); border:1.5px solid var(--red-tint);}
+.btn-danger:hover{background:var(--red-tint);}
+.btn-outline{background:var(--surface); border:1.5px solid var(--border); color:var(--text);}
+.btn-outline:hover{border-color:var(--border-strong); background:var(--surface-alt);}
+.btn-sm{padding:8px 13px; font-size:13px;}
+.err-msg{color:var(--red); font-size:13px; margin-top:12px; display:none; background:var(--red-tint); padding:9px 12px; border-radius:var(--radius-sm);}
+
+
+/* ================= App shell ================= */
+#appScreen{display:none;}
+header.top{position:sticky; top:0; z-index:20; height:var(--header-h); background:var(--surface); border-bottom:1px solid var(--border); padding:0 20px; display:flex; align-items:center; justify-content:space-between; gap:14px;}
+.crumb{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--text-mid); min-width:0;}
+.crumb b{color:var(--text); font-weight:700;}
+.crumb .sep{color:var(--text-soft);}
+.hamburger{display:none; background:none; border:none; padding:6px; border-radius:var(--radius-sm); color:var(--text);}
+.hamburger:hover{background:var(--surface-alt);}
+.head-right{display:flex; align-items:center; gap:10px;}
+.admin-chip{display:flex; align-items:center; gap:8px; padding:6px 10px 6px 6px; border-radius:99px; background:var(--surface-alt); font-size:12.5px; font-weight:700; color:var(--text-mid);}
+.admin-chip .av{width:22px; height:22px; border-radius:50%; background:var(--indigo); color:#fff; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800;}
+@media(max-width:640px){ .admin-chip span.lbl{display:none;} }
+
+.app-layout{display:flex; align-items:flex-start;}
+.sidebar{width:var(--sidebar-w); flex-shrink:0; background:var(--surface); border-right:1px solid var(--border); min-height:calc(100vh - var(--header-h)); padding:16px 12px; display:flex; flex-direction:column; justify-content:space-between; position:sticky; top:var(--header-h); height:calc(100vh - var(--header-h)); overflow-y:auto;}
+.nav-group{margin-bottom:6px;}
+.nav-group-lbl{font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.07em; color:var(--text-soft); padding:14px 10px 6px;}
+.nav-item{display:flex; align-items:center; gap:11px; width:100%; text-align:left; background:none; border:none; border-radius:var(--radius-sm); padding:9.5px 10px; font-size:13.5px; font-weight:600; color:var(--text-mid); margin-bottom:1px;}
+.nav-item .ico{width:19px; height:19px; flex-shrink:0; color:var(--text-soft); display:flex;}
+.nav-item.active{background:var(--indigo-tint); color:var(--indigo-dark);}
+.nav-item.active .ico{color:var(--indigo);}
+.nav-item:hover:not(.active){background:var(--paper);}
+.nav-item .soon{margin-left:auto; font-size:9px; font-weight:800; color:var(--text-soft); background:var(--surface-alt); border:1px solid var(--border); padding:2px 6px; border-radius:99px; letter-spacing:.02em;}
+.sidebar-foot{border-top:1px solid var(--border); margin-top:12px; padding:12px 10px 2px; display:flex; flex-direction:column; gap:8px;}
+.env-pill{display:flex; align-items:center; gap:7px; font-size:11.5px; font-weight:700; color:var(--text-mid);}
+.env-pill .dot{width:7px; height:7px; border-radius:50%; background:var(--green);}
+.sidebar-foot .who{font-size:11px; color:var(--text-soft); font-family:var(--font-mono); word-break:break-all;}
+
+.main-content{flex:1; min-width:0;}
+.sidebar-overlay{display:none; position:fixed; inset:0; background:rgba(11,15,26,.45); z-index:15;}
+.container{max-width:1180px; margin:0 auto; padding:26px 22px 60px;}
+
+.page-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; flex-wrap:wrap;}
+.page-title{font-size:21px; display:flex; align-items:center; gap:10px;}
+.page-title .ico-wrap{width:34px; height:34px; border-radius:var(--radius-sm); background:var(--indigo-tint); color:var(--indigo); display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+.page-sub{color:var(--text-mid); font-size:13.5px; margin:5px 0 0; max-width:560px;}
+
+.placeholder-card{background:var(--surface); border:1px dashed var(--border-strong); border-radius:var(--radius-lg); padding:52px 24px; text-align:center;}
+.placeholder-card .ico-wrap{width:52px; height:52px; border-radius:var(--radius-md); background:var(--surface-alt); color:var(--text-soft); display:flex; align-items:center; justify-content:center; margin:0 auto 16px;}
+.placeholder-card h3{font-size:16px; margin-bottom:6px;}
+.placeholder-card p{color:var(--text-mid); font-size:13.5px; max-width:400px; margin:0 auto; line-height:1.5;}
+.placeholder-card .tag{display:inline-block; margin-top:18px; font-size:11px; font-weight:800; color:var(--mango-dark); background:var(--mango-tint); padding:5px 12px; border-radius:99px; letter-spacing:.02em;}
+
+@media(min-width:900px){ .container{padding:30px 34px 60px; max-width:none;} }
+@media(max-width:899px){
+  .hamburger{display:flex;}
+  .sidebar{position:fixed; top:0; left:0; bottom:0; z-index:20; height:100vh; transform:translateX(-100%); transition:transform .2s ease; box-shadow:0 0 30px rgba(0,0,0,.15);}
+  .sidebar.open{transform:translateX(0);}
+  .sidebar-overlay.open{display:block;}
+}
+
+/* ---- Stat cards ---- */
+.stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:22px;}
+.stat-card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:16px 18px; box-shadow:var(--shadow-sm); position:relative; overflow:hidden;}
+.stat-card::before{content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--indigo-tint);}
+.stat-card.acc-green::before{background:var(--green-tint);}
+.stat-card.acc-mango::before{background:var(--mango-tint);}
+.stat-card .top-row{display:flex; align-items:center; justify-content:space-between;}
+.stat-card .lbl{font-size:12px; color:var(--text-mid); font-weight:700;}
+.stat-card .ico{width:16px; height:16px; color:var(--text-soft);}
+.stat-card .num{font-family:var(--font-display); font-size:25px; font-weight:800; margin-top:8px; letter-spacing:-.01em;}
+
+/* ---- Toolbar ---- */
+.toolbar{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; align-items:center;}
+.search-wrap{position:relative; flex:1; min-width:200px;}
+.search-wrap .ico{position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-soft); width:16px; height:16px; pointer-events:none;}
+.toolbar input[type=search]{width:100%; padding:10.5px 14px 10.5px 36px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); font-size:13.5px;}
+.toolbar select{padding:10.5px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); font-size:13.5px; color:var(--text);}
+.toolbar input:focus, .toolbar select:focus{border-color:var(--indigo);}
+
+/* ---- Data table (boutiques / abonnements) ---- */
+.table-card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; box-shadow:var(--shadow-sm);}
+.t-head{display:grid; grid-template-columns:2.1fr 1fr 1fr 1.2fr auto; gap:14px; padding:11px 18px; background:var(--surface-alt); border-bottom:1px solid var(--border); font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--text-soft);}
+.t-head.simple{grid-template-columns:2.1fr 1.4fr 1fr;}
+.store-list{display:flex; flex-direction:column;}
+.store-row{padding:13px 18px; display:grid; grid-template-columns:2.1fr 1fr 1fr 1.2fr auto; gap:14px; align-items:center; border-bottom:1px solid var(--border);}
+.store-row:last-child{border-bottom:none;}
+.store-row:hover{background:var(--paper);}
+.store-row.simple{grid-template-columns:2.1fr 1.4fr 1fr;}
+.store-row .who{display:flex; align-items:center; gap:12px; min-width:0;}
+.store-row .avatar{width:38px; height:38px; border-radius:10px; background:var(--indigo-tint); color:var(--indigo-dark); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13.5px; flex-shrink:0;}
+.store-row .info{min-width:0;}
+.store-row .info .name{font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.store-row .info .meta{color:var(--text-mid); font-size:12px; margin-top:2px; font-family:var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.store-row .cell-lbl{display:none; font-size:10px; font-weight:800; color:var(--text-soft); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px;}
+.store-row .renews{font-size:12px; color:var(--text-mid); font-family:var(--font-mono);}
+.store-row .actions{display:flex; justify-content:flex-end;}
+
+.badge{display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:99px; font-size:11px; font-weight:800; letter-spacing:.02em; width:fit-content;}
+.badge .dot{width:5px; height:5px; border-radius:50%; background:currentColor;}
+.badge-plan-free{background:var(--green-tint); color:#0B8A50;}
+.badge-plan-doyen{background:var(--gold-tint); color:var(--gold);}
+.badge-plan-doya{background:var(--ruby-tint); color:var(--ruby);}
+.badge-plan-all{background:var(--indigo-tint); color:var(--indigo-dark);}
+.badge-plan-platinum{background:#FCE9EE; color:#C81E3A;}
+.badge-plan-none{background:var(--surface-alt); color:var(--text-soft);}
+.badge-status-active{background:var(--green-tint); color:#0B8A50;}
+.badge-status-pending{background:var(--mango-tint); color:var(--mango-dark);}
+.badge-status-expired, .badge-status-none{background:var(--red-tint); color:var(--red);}
+
+@media(max-width:760px){
+  .t-head{display:none;}
+  .store-row, .store-row.simple{grid-template-columns:1fr; gap:10px; padding:14px 16px;}
+  .store-row .actions{justify-content:stretch;}
+  .store-row .actions .btn{width:100%;}
+  .store-row .cell-lbl{display:block;}
+}
+
+/* ---- Modal ---- */
+.modal-overlay{position:fixed; inset:0; background:rgba(11,15,26,.5); display:none; align-items:center; justify-content:center; z-index:50; padding:16px;}
+.modal-overlay.open{display:flex;}
+.modal-box{background:var(--surface); border-radius:var(--radius-lg); width:100%; max-width:440px; max-height:88vh; overflow-y:auto; padding:0; box-shadow:var(--shadow-modal);}
+.modal-head{padding:22px 24px 16px; border-bottom:1px solid var(--border); display:flex; gap:12px; align-items:flex-start; justify-content:space-between;}
+.modal-head .avatar{width:40px; height:40px; border-radius:10px; background:var(--indigo-tint); color:var(--indigo-dark); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; flex-shrink:0;}
+.modal-box h2{font-size:17px; margin-bottom:2px;}
+.modal-box p.sub{color:var(--text-mid); font-size:12.5px; margin:0; font-family:var(--font-mono);}
+.modal-close{background:none; border:none; color:var(--text-soft); padding:4px; border-radius:var(--radius-sm); flex-shrink:0;}
+.modal-close:hover{background:var(--surface-alt); color:var(--text);}
+.modal-body{padding:20px 24px 24px;}
+.section-lbl{font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--text-soft); margin:0 0 10px;}
+.modal-actions{display:flex; gap:10px; margin-top:6px; flex-wrap:wrap;}
+.modal-actions .btn{flex:1;}
+.modal-foot-row{display:flex; gap:10px; margin-top:20px; padding-top:18px; border-top:1px solid var(--border);}
+.code-result{margin-top:14px; padding:12px 14px; background:var(--indigo-tint); border-radius:var(--radius-sm); font-family:var(--font-mono); font-size:16px; font-weight:700; color:var(--indigo-dark); text-align:center; letter-spacing:.05em; display:none;}
+.hint{font-size:12px; color:var(--text-soft); margin-top:10px; line-height:1.5;}
+.loading, .empty{text-align:center; color:var(--text-mid); padding:44px 10px; font-size:13.5px;}
+.toast{position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px; border-radius:99px; font-size:13.5px; font-weight:600; z-index:100; display:none; box-shadow:0 10px 24px rgba(0,0,0,.25);}
+
+/* ===== Gestion e-mail administrateur Service Client ===== */
+  .admin-email-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:var(--shadow-sm);max-width:720px;}
+  .admin-email-row{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;}
+  .admin-email-row .field{flex:1;min-width:220px;margin-bottom:0;}
+  .admin-email-current{font-family:var(--font-mono);font-size:13px;background:var(--surface-alt);border:1px solid var(--border);border-radius:9px;padding:10px 12px;word-break:break-all;}
+  .admin-email-note{font-size:12px;color:var(--text-mid);line-height:1.5;margin:10px 0 0;}
+  @media(max-width:640px){.admin-email-row{display:block}.admin-email-row .field{margin-bottom:12px}.admin-email-row .btn{width:100%;}}
+
+  /* ===== Cournsel SIAMS — Admin uniquement ===== */
+.cournsel-admin-grid{display:grid;grid-template-columns:1fr 1.35fr;gap:18px;}
+.cournsel-form,.cournsel-list-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:var(--shadow-sm);}
+.cournsel-form .field{margin-bottom:12px}.cournsel-form label{display:block;font-size:12px;font-weight:800;margin-bottom:6px;color:var(--text-mid)}
+.cournsel-form input,.cournsel-form textarea,.cournsel-form select{width:100%;box-sizing:border-box;border:1.5px solid var(--border-strong);border-radius:10px;padding:11px 12px;font:inherit;background:#fff;color:var(--text)}
+.cournsel-form textarea{min-height:92px;resize:vertical}.cournsel-preview{margin-top:10px;border:1px dashed var(--border-strong);border-radius:12px;padding:12px;color:var(--text-soft);font-size:12px}
+.cournsel-item{display:grid;grid-template-columns:84px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+.cournsel-item:last-child{border-bottom:0}.cournsel-thumb{width:84px;height:62px;border-radius:10px;overflow:hidden;background:var(--surface-alt);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--text-soft)}
+.cournsel-thumb img,.cournsel-thumb video{width:100%;height:100%;object-fit:cover}.cournsel-meta{font-size:11px;color:var(--text-soft);margin-top:4px}.cournsel-actions{display:flex;gap:6px;align-items:center}.cournsel-empty{padding:30px 10px;text-align:center;color:var(--text-soft)}
+@media(max-width:900px){.cournsel-admin-grid{grid-template-columns:1fr}.cournsel-item{grid-template-columns:68px 1fr}.cournsel-actions{grid-column:2;justify-content:flex-start}.cournsel-thumb{width:68px;height:54px}}
+
+
+
+/* ================= SIAMS V59 — redesign UX/UI ================= */
+:root{
+  --indigo:#0756D6;--indigo-dark:#063B91;--indigo-tint:#EAF2FF;
+  --paper:#F6F8FC;--surface:#FFFFFF;--surface-alt:#F1F4F9;
+  --border:#E1E6EF;--border-strong:#CBD3E2;--text:#0B1220;--text-mid:#5E6A80;--text-soft:#98A2B5;
+  --shadow-sm:0 2px 8px rgba(15,35,70,.05);--shadow-md:0 18px 45px rgba(15,50,110,.12);--shadow-modal:0 30px 80px rgba(5,20,50,.25);
+}
+body{background:linear-gradient(180deg,#F8FAFD 0%,#F3F6FB 100%)}
+#loginScreen{background:radial-gradient(700px 420px at 50% -10%,rgba(7,86,214,.25),transparent 60%),linear-gradient(145deg,#07101F,#0A1630 52%,#06101D);padding:18px}
+#loginScreen::before{opacity:.25;background-size:44px 44px}
+.login-wrap{max-width:430px;animation:siamsLoginIn .65s cubic-bezier(.2,.8,.2,1)}
+.login-mark{margin-bottom:18px;gap:9px}.login-mark .dot{width:11px;height:11px;box-shadow:0 0 0 7px rgba(255,122,26,.08),0 0 24px rgba(255,122,26,.45)}
+.login-mark .name{font-size:22px;letter-spacing:-.04em}.login-mark .tag{font-size:10px}
+.login-card{padding:34px 30px 30px;border-radius:24px;background:rgba(255,255,255,.98);border:1px solid rgba(255,255,255,.35);box-shadow:0 30px 90px rgba(0,0,0,.34)}
+.login-card h1{font-size:27px;letter-spacing:-.035em}.login-card p.sub{font-size:14px;margin-bottom:25px}
+.login-card::before{content:'CONSOLE SÉCURISÉE';display:block;font:800 9px var(--font-mono);letter-spacing:.16em;color:var(--indigo);margin-bottom:11px}
+.field input,.field select{min-height:48px;border-radius:13px;background:#F7F9FC;border-color:#DCE2EC;padding:13px 14px}
+.btn{min-height:46px;border-radius:13px}.btn-primary{background:linear-gradient(135deg,#0756D6,#0647B6);box-shadow:0 10px 22px rgba(7,86,214,.18)}
+.btn-primary:hover{background:linear-gradient(135deg,#064BC0,#053B99);transform:translateY(-1px)}
+header.top{height:68px;padding:0 24px;background:rgba(255,255,255,.92);backdrop-filter:blur(16px);box-shadow:0 1px 0 rgba(11,18,32,.04)}
+.crumb{font-size:14px}.crumb b{font-size:15px}.admin-chip{background:#F1F5FB;border:1px solid #E0E7F1;padding:7px 12px 7px 7px}
+.container{padding:30px 24px 70px;max-width:1280px}.page-head{margin-bottom:25px}.page-title{font-size:24px;letter-spacing:-.035em}.page-title .ico-wrap{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#EAF2FF,#DDEAFF);box-shadow:inset 0 0 0 1px #D4E3FF}
+.page-sub{font-size:13px;margin-top:7px}.stats{gap:14px;margin-bottom:24px}.stat-card{border-radius:17px;padding:18px 19px;border-color:#E2E7F0;box-shadow:var(--shadow-sm);transition:transform .18s,box-shadow .18s}.stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.stat-card .num{font-size:27px}.table-card,.cournsel-form,.cournsel-list-card,.admin-email-card{border-radius:18px;box-shadow:var(--shadow-sm);border-color:#E0E6F0}
+.table-card{overflow:hidden}.t-head{background:#F7F9FC;padding:13px 18px}.store-row{padding:15px 18px;transition:background .15s}.store-row:hover{background:#F8FAFE}.store-row .avatar{border-radius:12px;background:linear-gradient(145deg,#EAF2FF,#DCE9FF)}
+.badge{padding:5px 10px}.toolbar input[type=search],.toolbar select{min-height:46px;border-radius:12px;background:#fff}.search-wrap{min-width:220px}
+.modal-box{border-radius:22px;box-shadow:var(--shadow-modal)}.modal-head{padding:24px 24px 18px}.modal-body{padding:22px 24px 26px}.code-result{border:1px solid #CFE0FF;background:linear-gradient(135deg,#EFF5FF,#E7F0FF);font-size:21px;padding:15px;border-radius:13px}
+.sidebar{padding:18px 12px;background:rgba(255,255,255,.96);box-shadow:8px 0 30px rgba(20,45,90,.03)}.nav-group-lbl{padding-top:16px}.nav-item{padding:10px 11px;border-radius:11px}.nav-item.active{box-shadow:inset 0 0 0 1px #D7E5FF}
+/* Requests */
+.request-hero{background:linear-gradient(135deg,#0756D6,#063B91);color:#fff;border-radius:22px;padding:22px;margin-bottom:18px;box-shadow:0 20px 40px rgba(7,86,214,.18)}
+.request-hero h3{font-size:18px;margin-bottom:6px}.request-hero p{margin:0;color:rgba(255,255,255,.78);font-size:13px;line-height:1.55}.request-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.request-card{background:#fff;border:1px solid var(--border);border-radius:18px;padding:17px;box-shadow:var(--shadow-sm)}.request-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.request-name{font-weight:800;font-size:15px}.request-meta{font-size:11px;color:var(--text-mid);margin-top:4px;word-break:break-word}.request-details{margin-top:13px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;line-height:1.7}.request-actions{display:flex;gap:8px;margin-top:14px}.request-actions .btn{flex:1}.activation-panel{margin-top:12px;background:#F4F8FF;border:1px solid #D8E5FF;border-radius:13px;padding:11px;text-align:center}.activation-code{font:800 20px var(--font-mono);letter-spacing:.08em;color:var(--indigo-dark);word-break:break-all}.request-empty{padding:50px 15px;text-align:center;color:var(--text-mid);background:#fff;border:1px dashed var(--border-strong);border-radius:18px}
+/* Intro / welcome */
+#siamsIntro{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:#050B15;color:#fff;transition:opacity .55s,visibility .55s}#siamsIntro.hide{opacity:0;visibility:hidden;pointer-events:none}.intro-inner{text-align:center;animation:introScale .8s cubic-bezier(.2,.8,.2,1)}.intro-logo{width:82px;height:82px;margin:0 auto 22px;border-radius:24px;display:grid;place-items:center;background:linear-gradient(145deg,#0A67E8,#043B91);box-shadow:0 0 0 10px rgba(7,86,214,.08),0 25px 70px rgba(0,0,0,.45)}.intro-logo span{font:800 34px var(--font-display)}.intro-title{font:800 27px var(--font-display);letter-spacing:-.04em}.intro-sub{margin-top:7px;color:rgba(255,255,255,.58);font-size:12px}.intro-line{width:150px;height:3px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden;margin:25px auto 0}.intro-line::after{content:'';display:block;height:100%;width:45%;background:#FF7A1A;animation:introLine 1.3s ease forwards}.welcome-overlay{position:fixed;inset:0;z-index:900;background:rgba(5,13,28,.56);backdrop-filter:blur(9px);display:flex;align-items:center;justify-content:center;padding:20px}.welcome-box{width:min(94vw,460px);background:#fff;border-radius:24px;padding:30px;text-align:center;box-shadow:0 35px 90px rgba(0,0,0,.28);animation:welcomeIn .45s cubic-bezier(.2,.8,.2,1)}.welcome-icon{width:62px;height:62px;margin:0 auto 15px;border-radius:19px;display:grid;place-items:center;background:#EAF7F1;color:#0E9F6E;font-size:27px}.welcome-box h2{font-size:24px;letter-spacing:-.035em}.welcome-box p{font-size:13.5px;line-height:1.6;color:var(--text-mid);margin:8px 0 20px}
+@keyframes siamsLoginIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}@keyframes introScale{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}@keyframes introLine{from{transform:translateX(-100%)}to{transform:translateX(330%)}}@keyframes welcomeIn{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+@media(max-width:760px){header.top{padding:0 14px}.container{padding:20px 14px 60px}.page-title{font-size:20px}.page-title .ico-wrap{width:38px;height:38px}.stats{grid-template-columns:1fr 1fr}.stat-card .num{font-size:21px}.request-grid{grid-template-columns:1fr}.request-actions{flex-direction:column}.request-actions .btn{width:100%}.login-card{padding:30px 22px 24px}.login-card h1{font-size:24px}.welcome-box{padding:25px 20px}}
+@media(max-width:430px){.stats{grid-template-columns:1fr}.head-right .admin-chip{display:none}.login-wrap{max-width:100%}.login-card{border-radius:21px}}
+
+</style>
+</head>
+<body>
+
+<div id="siamsIntro" aria-hidden="true"><div class="intro-inner"><div class="intro-logo"><span>S</span></div><div class="intro-title">SIAMS</div><div class="intro-sub">Console d’administration · Service Client</div><div class="intro-line"></div></div></div>
+
+<div id="loginScreen">
+  <div class="login-wrap">
+    <div class="login-mark"><span class="dot"></span><span class="name">SIAMS</span><span class="tag">Admin console</span></div>
+    <div class="login-card">
+      <h1>Connexion</h1>
+      <p class="sub">Accès réservé à l'équipe SIAMS.</p>
+      <div class="field"><label>E-mail</label><input type="email" id="loginEmail" placeholder="vous@siams.co" autocomplete="username"></div>
+      <div class="field"><label>Mot de passe</label><input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"></div>
+      <button class="btn btn-primary" id="loginBtn">Se connecter</button>
+      <div class="err-msg" id="loginErr"></div>
+    </div>
+  </div>
+</div>
+
+<div id="appScreen">
+  <header class="top">
+    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+      <button class="hamburger" id="hamburgerBtn" aria-label="Ouvrir le menu"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/></svg></button>
+      <div class="crumb"><b>SIAMS Admin</b><span class="sep">/</span><span id="crumbCurrent">Abonnements & activations</span></div>
+    </div>
+    <div class="head-right">
+      <div class="admin-chip"><span class="av" id="adminAv">…</span><span class="lbl" id="adminLbl">Chargement…</span></div>
+      <button class="btn btn-outline btn-sm" id="logoutBtn">Déconnexion</button>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+    <nav class="sidebar" id="sidebar">
+      <div id="sidebarNav"></div>
+      <div class="sidebar-foot">
+        <div class="env-pill" id="envPill"><span class="dot"></span><span>Connecté à Supabase</span></div>
+      </div>
+    </nav>
+
+    <div class="main-content">
+      <div class="container">
+
+        <!-- Section : Boutiques -->
+        <section id="sec-boutiques" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap" id="ttl-ico-boutiques"></span>Boutiques</h2>
+              <p class="page-sub">Aperçu de toutes les boutiques créées sur SIAMS.</p>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Boutique</span><span>Identifiant</span><span>Inscrite le</span></div>
+            <div class="store-list" id="boutiquesList"></div>
+          </div>
+        </section>
+
+        <!-- Section : Abonnements & activations -->
+        <section id="sec-abonnements" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap" id="ttl-ico-abonnements"></span>Abonnements & activations</h2>
+              <p class="page-sub">Valider les paiements, activer ou suspendre un abonnement, générer un code d'activation.</p>
+            </div>
+          </div>
+          <div class="stats" id="statsRow"></div>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="searchInput" placeholder="Rechercher une boutique, un téléphone, un identifiant…">
+            </div>
+            <select id="filterStatus">
+              <option value="">Tous les statuts</option>
+              <option value="active">Actif</option>
+              <option value="pending">En attente</option>
+              <option value="expired">Expiré / aucun</option>
+            </select>
+          </div>
+          <div class="table-card">
+            <div class="t-head"><span>Boutique</span><span>Formule</span><span>Statut</span><span>Renouvellement</span><span></span></div>
+            <div class="store-list" id="storeList"><div class="loading">Chargement des boutiques…</div></div>
+          </div>
+        </section>
+
+        <!-- Section : Statistiques globales -->
+        <section id="sec-statistiques" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap" id="ttl-ico-statistiques"></span>Statistiques globales</h2>
+              <p class="page-sub">Vue d'ensemble des boutiques, commandes et revenus sur toute la plateforme.</p>
+            </div>
+          </div>
+          <div class="stats" id="globalStatsRow"><div class="loading">Chargement des statistiques…</div></div>
+        </section>
+
+        <!-- Section : Utilisateurs & comptes -->
+        <section id="sec-utilisateurs" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-utilisateurs"></span></span>Utilisateurs & comptes</h2>
+              <p class="page-sub">Tous les comptes marchands SIAMS : identifiant, contact, ancienneté.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="usersSearchInput" placeholder="Rechercher un compte…">
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Compte</span><span>Identifiant / contact</span><span>Créé le</span></div>
+            <div class="store-list" id="usersList"></div>
+          </div>
+        </section>
+
+        <!-- Section : Clients des boutiques -->
+        <section id="sec-clients" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-clients"></span></span>Clients des boutiques</h2>
+              <p class="page-sub">Clients finaux regroupés par numéro de téléphone, déduits des commandes passées.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="clientsSearchInput" placeholder="Rechercher un client, un téléphone…">
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head"><span>Client</span><span>Boutiques</span><span>Commandes</span><span>Total dépensé</span><span></span></div>
+            <div class="store-list" id="clientsList"></div>
+          </div>
+        </section>
+
+        <!-- Section : Commandes -->
+        <section id="sec-commandes" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-commandes"></span></span>Commandes</h2>
+              <p class="page-sub">Commandes de toutes les boutiques, tous statuts confondus.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="search-wrap">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" id="ordersSearchInput" placeholder="Rechercher une commande, un client…">
+            </div>
+            <select id="ordersFilterStatus">
+              <option value="">Tous les statuts</option>
+              <option value="pending">En attente</option>
+              <option value="confirmed">Confirmée</option>
+              <option value="shipped">En livraison</option>
+              <option value="delivered">Livrée</option>
+              <option value="cancelled">Annulée</option>
+            </select>
+          </div>
+          <div class="table-card">
+            <div class="t-head"><span>Commande</span><span>Boutique</span><span>Montant</span><span>Statut</span><span>Date</span></div>
+            <div class="store-list" id="ordersList"></div>
+          </div>
+        </section>
+
+        <!-- Section : Anomalies -->
+        <section id="sec-anomalies" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-anomalies"></span></span>Anomalies</h2>
+              <p class="page-sub">Détection automatique de comportements à vérifier (commandes bloquées, montants inhabituels, abonnements incohérents).</p>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Anomalie</span><span>Détail</span><span></span></div>
+            <div class="store-list" id="anomaliesList"></div>
+          </div>
+        </section>
+
+        <!-- Section : Paiements -->
+        <section id="sec-paiements" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-paiements"></span></span>Paiements</h2>
+              <p class="page-sub">Paiements d'abonnement reçus par SIAMS (échéances, versements).</p>
+            </div>
+          </div>
+          <div class="stats" id="paymentsStatsRow"></div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Boutique</span><span>Montant</span><span>Statut</span></div>
+            <div class="store-list" id="paymentsList"><div class="loading">Chargement des paiements…</div></div>
+          </div>
+        </section>
+
+        <!-- Section : Commissions -->
+        <section id="sec-commissions" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-commissions"></span></span>Commissions</h2>
+              <p class="page-sub">Commissions générées par boutique et sur l'ensemble de la plateforme.</p>
+            </div>
+          </div>
+          <div class="stats" id="commissionsStatsRow"></div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Boutique</span><span>Montant</span><span>Statut</span></div>
+            <div class="store-list" id="commissionsList"><div class="loading">Chargement des commissions…</div></div>
+          </div>
+        </section>
+
+
+        <!-- Section : Cournsel SIAMS (ADMIN UNIQUEMENT) -->
+        <section id="sec-cournsel" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-cournsel"></span></span>Cournsel client SIAMS</h2>
+              <p class="page-sub">Publications globales SIAMS visibles par les clients de toutes les boutiques.</p>
+            </div>
+          </div>
+          <div class="cournsel-admin-grid">
+            <div class="cournsel-form">
+              <h3 style="margin:0 0 14px;font-size:16px;">Nouvelle publication</h3>
+              <div class="field"><label for="cournselType">Type</label><select id="cournselType"><option value="announcement">📢 Annonce</option><option value="partnership">🤝 Partenariat</option><option value="photo">📷 Photo</option><option value="video">🎥 Vidéo</option></select></div>
+              <div class="field"><label for="cournselTitle">Titre</label><input id="cournselTitle" maxlength="120" placeholder="Titre de la publication"></div>
+              <div class="field"><label for="cournselDescription">Description</label><textarea id="cournselDescription" maxlength="500" placeholder="Message visible par les clients"></textarea></div>
+              <div class="field"><label for="cournselFile">Photo / vidéo</label><input id="cournselFile" type="file" accept="image/*,video/*"></div>
+              <div class="field"><label for="cournselLink">Lien facultatif</label><input id="cournselLink" type="url" placeholder="https://…"></div>
+              <button class="btn btn-primary" id="publishCournselBtn">Publier sur tous les Cournsel</button>
+              <div class="cournsel-preview">Une publication ici est <strong>globale SIAMS</strong> : elle ne contient aucun <code>store_id</code> et n'est pas liée à un marchand.</div>
+            </div>
+            <div class="cournsel-list-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;"><h3 style="margin:0;font-size:16px;">Publications SIAMS</h3><button class="btn btn-outline btn-sm" id="refreshCournselBtn">↻ Actualiser</button></div>
+              <div id="cournselAdminList"><div class="loading">Chargement…</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section : Restaurant (Crêpes & Jus) — nouveau module déployé -->
+        <section id="sec-restaurant" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-restaurant"></span></span>Restaurant (Crêpes & Jus)</h2>
+              <p class="page-sub">Suivi du module restaurant : produits et commandes de la boutique crêpes / jus.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="field" style="margin:0;min-width:240px;">
+              <label for="restaurantStoreSelect">Boutique restaurant</label>
+              <select id="restaurantStoreSelect"><option value="">— Choisir la boutique —</option></select>
+            </div>
+          </div>
+          <div id="restaurantEmpty" class="placeholder-card" style="display:none;">
+            <div class="ico-wrap"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5v8a2.2 2.2 0 0 0 2 2.2v9.3"/><path d="M9 2.5v5.4"/><path d="M6 2.5v5.4"/><path d="M18 2.5c-2 0-3 1.8-3 4.3v3.4c0 1 .8 1.8 1.8 1.8h.4v9.5"/></svg></div>
+            <h3>Sélectionne la boutique du module Restaurant</h3>
+            <p>Choisis dans la liste ci-dessus la boutique correspondant au module crêpes / jus pour afficher ses produits et ses commandes.</p>
+            <span class="tag">Nouveau module</span>
+          </div>
+          <div id="restaurantContent" style="display:none;">
+            <div class="stats" id="restaurantStatsRow"></div>
+            <h3 style="font-size:15px;margin:22px 0 10px;">Produits</h3>
+            <div class="table-card">
+              <div class="t-head simple"><span>Produit</span><span>Prix</span><span>Stock</span></div>
+              <div class="store-list" id="restaurantProductsList"></div>
+            </div>
+            <h3 style="font-size:15px;margin:22px 0 10px;">Commandes</h3>
+            <div class="table-card">
+              <div class="t-head"><span>Commande</span><span>Client</span><span>Montant</span><span>Statut</span><span>Date</span></div>
+              <div class="store-list" id="restaurantOrdersList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section : Notifications -->
+        <section id="sec-notifications" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-notifications"></span></span>Notifications</h2>
+              <p class="page-sub">Messages envoyés aux boutiques (visibles dans leur boîte « Messages de la boutique »).</p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="newNotifBtn">✉ Nouveau message</button>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Message</span><span>Boutique</span><span>Envoyé le</span></div>
+            <div class="store-list" id="notifsList"><div class="loading">Chargement des messages…</div></div>
+          </div>
+        </section>
+
+
+        <!-- Section : Demandes de comptes SIAMS -->
+        <section id="sec-demandes" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div><h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-demandes"></span></span>Demandes de comptes</h2><p class="page-sub">Examine les demandes reçues, approuve ou refuse un compte et génère le code d’activation.</p></div>
+            <button class="btn btn-outline btn-sm" id="refreshRequestsBtn">↻ Actualiser</button>
+          </div>
+          <div class="request-hero"><h3>Validation des nouveaux comptes</h3><p>Chaque demande reste sous contrôle du Service Client SIAMS. Après validation, le code est généré dans Supabase et envoyé automatiquement au demandeur.</p><div class="v62-live"><span class="v62-live-dot"></span>Demandes synchronisées en temps réel</div></div><div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:#FFF8ED;border:1px solid #F3D39A;font-size:11.5px;color:#6B4B16">📧 Après génération, SIAMS envoie automatiquement le code au demandeur via la fonction e-mail Supabase. Aucun mot de passe SMTP n’est enregistré dans le dashboard.</div>
+          <div id="requestsStats" class="stats"></div>
+          <div class="request-grid" id="requestsList"><div class="request-empty">Chargement des demandes…</div></div>
+        </section>
+
+        <!-- Section : Administrateurs -->
+        <section id="sec-administrateurs" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-administrateurs"></span></span>Administrateurs</h2>
+              <p class="page-sub">Comptes ayant accès à ce dashboard admin.</p>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>E-mail</span><span>Statut</span><span></span></div>
+            <div class="store-list" id="adminsList"></div>
+          </div>
+          <div class="admin-email-card" style="margin-top:18px;">
+            <h3 style="margin:0 0 6px;font-size:16px;">Changer l’e-mail administrateur</h3>
+            <p class="page-sub" style="margin:0 0 14px;max-width:none;">Modifie l’adresse e-mail du compte administrateur actuellement connecté. Le même compte Supabase et le même identifiant utilisateur sont conservés.</p>
+            <div class="field">
+              <label>E-mail actuel</label>
+              <div class="admin-email-current" id="currentAdminEmail">zibo.amos20@gmail.com</div>
+            </div>
+            <div class="admin-email-row" style="margin-top:14px;">
+              <div class="field">
+                <label for="newAdminEmail">Nouvel e-mail</label>
+                <input type="email" id="newAdminEmail" placeholder="serviceclientsiams.ci@gmail.com" autocomplete="email">
+              </div>
+              <button class="btn btn-primary" id="changeAdminEmailBtn" type="button">Changer l’e-mail</button>
+            </div>
+            <p class="admin-email-note">Après la modification, la session sera fermée. Reconnecte-toi avec la nouvelle adresse et ton mot de passe habituel.</p>
+          </div>
+          <p class="hint" style="margin-top:14px;">Pour ajouter un administrateur, il faut : 1) créer son compte dans Supabase Auth, 2) l'ajouter au tableau <code>ADMIN_EMAILS</code> dans le code de ce fichier. Ceci est volontairement codé en dur (pas de table dédiée) pour éviter qu'un accès admin puisse être élevé depuis le dashboard lui-même.</p>
+        </section>
+
+        <!-- Section : Contrôles & validations -->
+        <section id="sec-controles" class="page-section" style="display:none;">
+          <div class="page-head">
+            <div>
+              <h2 class="page-title"><span class="ico-wrap"><span id="ttl-ico-controles"></span></span>Contrôles & validations</h2>
+              <p class="page-sub">Actions en attente d'une validation manuelle par l'équipe SIAMS.</p>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="t-head simple"><span>Élément</span><span>Détail</span><span></span></div>
+            <div class="store-list" id="controlesList"></div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="welcome-overlay" id="welcomeOverlay" style="display:none;"><div class="welcome-box"><div class="welcome-icon">✓</div><h2 id="welcomeTitle">Bienvenue dans SIAMS Admin</h2><p id="welcomeText">La console du Service Client est prête. Tu peux maintenant piloter les comptes, validations, abonnements, paiements et activités de la plateforme.</p><button class="btn btn-primary" id="welcomeBtn">Accéder au tableau de bord</button></div></div>
+
+<div class="modal-overlay" id="storeModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div style="display:flex; gap:12px; min-width:0;">
+        <div class="avatar" id="modalAvatar">—</div>
+        <div style="min-width:0;">
+          <h2 id="modalStoreName">Boutique</h2>
+          <p class="sub" id="modalStoreMeta"></p>
+        </div>
+      </div>
+      <button class="modal-close" id="closeModalBtnX" aria-label="Fermer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="section-lbl">Modifier l'abonnement</p>
+      <div class="field">
+        <label>Formule</label>
+        <select id="modalPlan">
+          <option value="free">BON MOOD — 1 500 FCFA/mois</option>
+          <option value="doyen">DOYEN — 3 000 FCFA/mois</option>
+          <option value="doya">DOYA — 4 500 FCFA/mois</option>
+          <option value="all">TOUTE BOUTIQUE — 6 000 FCFA/mois</option>
+          <option value="platinum">PLATINE — 15 000 FCFA/mois</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Durée</label>
+        <select id="modalDuration">
+          <option value="30">30 jours</option>
+          <option value="60">60 jours</option>
+          <option value="90">90 jours</option>
+          <option value="365">365 jours</option>
+        </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="validatePaymentBtn">Valider le paiement</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="genCodeBtn">Générer un code d'activation</button>
+      </div>
+      <div class="code-result" id="codeResult"></div>
+      <p class="hint">« Valider le paiement » active directement l'abonnement de la boutique. « Générer un code » crée un code à transmettre au client pour qu'il l'active lui-même.</p>
+
+      <div class="modal-foot-row">
+        <button class="btn btn-danger" id="suspendBtn">Suspendre l'abonnement</button>
+        <button class="btn btn-outline" id="closeModalBtn">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://xkcvjfxzcjkjthiwgqzi.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_1giDs1LqDhCshoKkerkZuA_KXTwF_OV';
+
+/* Initialisation robuste de Supabase : si le CDN principal est bloqué,
+   on tente automatiquement un second CDN avant d'utiliser l'API Auth. */
+let sb = null;
+let supabaseReady = null;
+
+function loadScript(src){
+  return new Promise((resolve, reject)=>{
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = ()=>reject(new Error('Impossible de charger la bibliothèque Supabase.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureSupabase(){
+  if(sb) return sb;
+  if(supabaseReady) return supabaseReady;
+  supabaseReady = (async ()=>{
+    if(!window.supabase){
+      try{ await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'); }
+      catch(e){ await loadScript('https://unpkg.com/@supabase/supabase-js@2'); }
+    }
+    if(!window.supabase || typeof window.supabase.createClient !== 'function'){
+      throw new Error('La bibliothèque Supabase n’a pas pu être chargée. Vérifiez votre connexion Internet.');
+    }
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    return sb;
+  })();
+  try{ return await supabaseReady; }
+  catch(e){ supabaseReady = null; throw e; }
+}
+
+/* ---- Comptes autorisés à accéder au dashboard admin ---- */
+const ADMIN_EMAILS = ['serviceclientsiams.ci@gmail.com'];
+
+const PLANS = {
+  free:     { label:'BON MOOD', price:1500, cls:'badge-plan-free' },
+  doyen:    { label:'DOYEN',    price:3000, cls:'badge-plan-doyen' },
+  doya:     { label:'DOYA',     price:4500, cls:'badge-plan-doya' },
+  all:      { label:'TOUTE BOUTIQUE', price:6000, cls:'badge-plan-all' },
+  platinum: { label:'PLATINE', price:15000, cls:'badge-plan-platinum' }
+};
+const STATUS_LABELS = { active:'Actif', pending:'En attente', building:'En cours', expired:'Expiré', none:'Aucun' };
+
+/* ---------------- Icônes (SVG line-icons, cohérentes avec la nav) ---------------- */
+const ICONS = {
+  users:      '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="17" cy="8.5" r="2.4"/><path d="M15.2 14.8c2.6.2 4.8 2.2 4.8 5.2"/>',
+  store:      '<path d="M4 9.5 5 4h14l1 5.5"/><path d="M4 9.5a2.3 2.3 0 0 0 4.5.6 2.3 2.3 0 0 0 4.5 0 2.3 2.3 0 0 0 4.5 0 2.3 2.3 0 0 0 4.5-.6"/><path d="M5.5 10.5V20h13v-9.5"/><path d="M10 20v-5.5h4V20"/>',
+  bag:        '<path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  package:    '<path d="M12 3 20.5 7.5v9L12 21 3.5 16.5v-9L12 3Z"/><path d="M3.7 7.6 12 12l8.3-4.4"/><path d="M12 12v9"/>',
+  alert:      '<path d="M12 3 22 20H2L12 3Z"/><path d="M12 9.5v5"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>',
+  card:       '<rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M2.5 10h19"/><path d="M6 14.5h4"/>',
+  key:        '<circle cx="8" cy="15" r="4"/><path d="M11 12.3 19 4.3"/><path d="M15.5 7.8l2.6 2.6"/><path d="M18 5.3l2.6 2.6"/>',
+  percent:    '<circle cx="6.5" cy="7.5" r="2.5"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M18 6 6 18"/>',
+  barchart:   '<path d="M4 20V10"/><path d="M11 20V4"/><path d="M18 20v-7"/><path d="M2.5 20.5h19"/>',
+  bell:       '<path d="M12 3.5c-3 0-4.7 2.3-4.7 5.5 0 5-2 6-2 6h13.4s-2-1-2-6c0-3.2-1.7-5.5-4.7-5.5Z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  shielduser: '<path d="M12 3 4.5 5.7v5.6c0 5 3.2 8.3 7.5 9.7 4.3-1.4 7.5-4.7 7.5-9.7V5.7L12 3Z"/><circle cx="12" cy="10.5" r="2.3"/><path d="M8.7 16.5c.6-1.8 1.9-2.7 3.3-2.7s2.7.9 3.3 2.7"/>',
+  clipcheck:  '<rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V3.2c0-.4.3-.7.7-.7h4.6c.4 0 .7.3.7.7v1.3"/><path d="M8.5 13l2.3 2.3L15.5 11"/>',
+  restaurant: '<path d="M6 2.5v8a2.2 2.2 0 0 0 2 2.2v9.3"/><path d="M9 2.5v5.4"/><path d="M6 2.5v5.4"/><path d="M18 2.5c-2 0-3 1.8-3 4.3v3.4c0 1 .8 1.8 1.8 1.8h.4v9.5"/>'
+};
+function icon(name, size){
+  size = size || 18;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]||''}</svg>`;
+}
+
+/* ---------------- Navigation (feuille de route du dashboard), regroupée par thème ---------------- */
+const NAV_GROUPS = [
+  { label:'Vue d\'ensemble', items:['statistiques'] },
+  { label:'Boutiques & clients', items:['utilisateurs','boutiques','clients'] },
+  { label:'Activité commerciale', items:['commandes','anomalies'] },
+  { label:'Finance', items:['paiements','abonnements','commissions'] },
+  { label:'Restaurant', items:['restaurant'] },
+  { label:'Plateforme', items:['notifications','cournsel','demandes','administrateurs','controles'] }
+];
+const NAV_ITEMS = [
+  { id:'restaurant',     ico:'restaurant', label:'Restaurant (Crêpes & Jus)', available:true },
+  { id:'utilisateurs',   ico:'users',      label:'Utilisateurs & comptes', available:true },
+  { id:'boutiques',      ico:'store',      label:'Boutiques',              available:true },
+  { id:'clients',        ico:'bag',        label:'Clients des boutiques',  available:true },
+  { id:'commandes',      ico:'package',    label:'Commandes',              available:true },
+  { id:'anomalies',      ico:'alert',      label:'Anomalies',              available:true },
+  { id:'paiements',      ico:'card',       label:'Paiements',              available:true },
+  { id:'abonnements',    ico:'key',        label:'Abonnements & activations', available:true },
+  { id:'commissions',    ico:'percent',    label:'Commissions',            available:true },
+  { id:'statistiques',   ico:'barchart',   label:'Statistiques globales',  available:true },
+  { id:'notifications',  ico:'bell',       label:'Notifications',          available:true },
+  { id:'cournsel',       ico:'bell',       label:'Cournsel client SIAMS',   available:true },
+  { id:'demandes',       ico:'clipcheck',  label:'Demandes de comptes',    available:true },
+  { id:'administrateurs',ico:'shielduser', label:'Administrateurs',        available:true },
+  { id:'controles',      ico:'clipcheck',  label:'Contrôles & validations', available:true }
+];
+const NAV_BY_ID = Object.fromEntries(NAV_ITEMS.map(i=>[i.id,i]));
+let currentSection = 'abonnements';
+
+function renderSidebar(){
+  document.getElementById('sidebarNav').innerHTML = NAV_GROUPS.map(group=>`
+    <div class="nav-group">
+      <div class="nav-group-lbl">${group.label}</div>
+      ${group.items.map(id=>{
+        const item = NAV_BY_ID[id];
+        return `<button class="nav-item ${item.id===currentSection?'active':''}" data-nav="${item.id}">
+          <span class="ico">${icon(item.ico,18)}</span> ${item.label}
+          ${item.available ? '' : '<span class="soon">bientôt</span>'}
+        </button>`;
+      }).join('')}
+    </div>
+  `).join('');
+  document.querySelectorAll('.nav-item').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ switchSection(btn.dataset.nav); closeSidebarMobile(); });
+  });
+  document.getElementById('ttl-ico-boutiques').innerHTML = icon('store',18);
+  document.getElementById('ttl-ico-abonnements').innerHTML = icon('key',18);
+  const ttlStats = document.getElementById('ttl-ico-statistiques');
+  if(ttlStats) ttlStats.innerHTML = icon('barchart',18);
+  const iconMap = {
+    utilisateurs:'users', clients:'bag', commandes:'package', anomalies:'alert',
+    paiements:'card', commissions:'percent', notifications:'bell', cournsel:'bell',
+    administrateurs:'shielduser', controles:'clipcheck', demandes:'clipcheck', restaurant:'restaurant'
+  };
+  Object.keys(iconMap).forEach(id=>{
+    const el = document.getElementById('ttl-ico-'+id);
+    if(el) el.innerHTML = icon(iconMap[id],18);
+  });
+}
+
+function switchSection(id){
+  currentSection = id;
+  document.querySelectorAll('.page-section').forEach(s=>{ s.style.display = 'none'; });
+  const item = NAV_ITEMS.find(n=>n.id===id);
+  document.getElementById('crumbCurrent').textContent = item ? item.label : '';
+  const sec = document.getElementById('sec-'+id);
+  if(sec) sec.style.display = 'block';
+  renderSidebar();
+}
+
+function openSidebarMobile(){
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('sidebarOverlay').classList.add('open');
+}
+function closeSidebarMobile(){
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('open');
+}
+document.getElementById('hamburgerBtn').addEventListener('click', openSidebarMobile);
+document.getElementById('sidebarOverlay').addEventListener('click', closeSidebarMobile);
+
+let allStores = [];
+let allOrders = [];
+let allProducts = [];
+let allInstallments = [];
+let allCommissions = [];
+let allMessages = [];
+let allCournsel = [];
+let activeStoreId = null;
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>{ t.style.display = 'none'; }, 3200);
+}
+function fmtDate(iso){
+  if(!iso) return '—';
+  try{ return new Date(iso).toLocaleDateString('fr-FR', {day:'2-digit', month:'short', year:'numeric'}); }catch(e){ return '—'; }
+}
+function initials(name){
+  return (name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+}
+function updateIdentity(label){
+  document.getElementById('adminAv').textContent = initials(label).slice(0,2) || 'SA';
+  document.getElementById('adminLbl').textContent = label;
+}
+
+/* ---------------- Auth ---------------- */
+async function checkSession(){
+  const errBox = document.getElementById('loginErr');
+  try{
+    const client = await ensureSupabase();
+    const { data:{ session }, error } = await client.auth.getSession();
+    if(error) throw error;
+    if(session && ADMIN_EMAILS.includes((session.user.email||'').toLowerCase())){
+      await showApp(session.user.email);
+    } else if(session){
+      await client.auth.signOut();
+    }
+  }catch(error){
+    console.error('Erreur initialisation/session Supabase:', error);
+    if(errBox){
+      errBox.textContent = 'Impossible de vérifier la session. Vérifiez votre connexion Internet puis réessayez.';
+      errBox.style.display = 'block';
+    }
+  }
+}
+
+document.getElementById('loginBtn').addEventListener('click', doLogin);
+document.getElementById('loginPassword').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+
+async function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const password = document.getElementById('loginPassword').value;
+  const errBox = document.getElementById('loginErr');
+  const btn = document.getElementById('loginBtn');
+  errBox.style.display = 'none';
+
+  if(!email || !password){
+    errBox.textContent = 'Merci de renseigner l\'e-mail et le mot de passe.';
+    errBox.style.display='block'; return;
+  }
+  if(!ADMIN_EMAILS.includes(email)){
+    errBox.textContent = 'Accès réservé à l\'équipe SIAMS.';
+    errBox.style.display='block'; return;
+  }
+
+  btn.textContent = 'Connexion…'; btn.disabled = true;
+  try{
+    const client = await ensureSupabase();
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if(error){
+      const msg = (error.message || '').toLowerCase();
+      if(msg.includes('invalid login credentials')) errBox.textContent = 'E-mail ou mot de passe incorrect.';
+      else if(msg.includes('email not confirmed')) errBox.textContent = 'Votre adresse e-mail Supabase n’est pas encore confirmée.';
+      else if(msg.includes('failed to fetch') || msg.includes('network')) errBox.textContent = 'Connexion à Supabase impossible. Vérifiez Internet puis réessayez.';
+      else errBox.textContent = error.message || 'Échec de la connexion.';
+      errBox.style.display='block'; return;
+    }
+    if(!data || !data.user) throw new Error('Supabase n’a retourné aucun utilisateur après la connexion.');
+    if(!ADMIN_EMAILS.includes((data.user.email||'').toLowerCase())){
+      await client.auth.signOut();
+      errBox.textContent = 'Accès réservé à l\'équipe SIAMS.';
+      errBox.style.display='block'; return;
+    }
+    await showApp(data.user.email, true);
+  }catch(error){
+    console.error('Erreur de connexion:', error);
+    errBox.textContent = error.message || 'Une erreur est survenue pendant la connexion.';
+    errBox.style.display='block';
+  }finally{
+    btn.textContent = 'Se connecter'; btn.disabled = false;
+  }
+}
+
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  try{ const client = await ensureSupabase(); await client.auth.signOut(); }
+  catch(error){ console.error('Erreur de déconnexion:', error); }
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+});
+
+async function showApp(email, fromLogin=false){
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+  updateIdentity(email || 'Équipe SIAMS');
+  renderSidebar();
+  switchSection('abonnements');
+  await loadStores();
+  if(fromLogin) setTimeout(()=>window.showSiamsWelcome?.(email),220);
+}
+
+/* ---------------- Données ----------------
+   On lit directement les tables de l'appli boutique : stores (boutiques + abonnements),
+   orders (commandes de toutes les boutiques) et products (catalogue de toutes les boutiques). */
+async function loadStores(){
+  const listEl = document.getElementById('storeList');
+  listEl.innerHTML = '<div class="loading">Chargement des boutiques…</div>';
+
+  const [storesRes, ordersRes, productsRes, installmentsRes, commissionsRes, messagesRes, cournselRes] = await Promise.all([
+    sb.from('stores').select('*').order('created_at', { ascending:false }),
+    sb.from('orders').select('*').order('created_at', { ascending:false }),
+    sb.from('products').select('*'),
+    /* Tables plus récentes : peuvent ne pas encore exister selon le schéma Supabase en place,
+       d'où le .catch qui évite de casser le reste du dashboard si elles manquent. */
+    sb.from('subscription_installments').select('*').order('created_at', { ascending:false }).then(r=>r, e=>({ data:null, error:e })),
+    sb.from('commissions').select('*').order('created_at', { ascending:false }).then(r=>r, e=>({ data:null, error:e })),
+    sb.from('store_messages').select('*').order('created_at', { ascending:false }).then(r=>r, e=>({ data:null, error:e })),
+    sb.from('siams_cournsel_items').select('*').order('position', { ascending:true }).order('created_at', { ascending:false }).then(r=>r, e=>({ data:null, error:e }))
+  ]);
+
+  if(storesRes.error){ listEl.innerHTML = '<div class="empty">Erreur de chargement : '+storesRes.error.message+'</div>'; return; }
+  allStores = storesRes.data || [];
+  allOrders = ordersRes.error ? [] : (ordersRes.data || []);
+  allProducts = productsRes.error ? [] : (productsRes.data || []);
+  allInstallments = installmentsRes.error ? [] : (installmentsRes.data || []);
+  allCommissions = commissionsRes.error ? [] : (commissionsRes.data || []);
+  allMessages = messagesRes.error ? [] : (messagesRes.data || []);
+  allCournsel = cournselRes.error ? [] : (cournselRes.data || []);
+
+  renderStats();
+  renderList();
+  renderBoutiquesList();
+  renderGlobalStats();
+  renderUsersList();
+  renderClientsList();
+  renderOrdersList();
+  renderAnomalies();
+  renderPayments(installmentsRes.error);
+  renderCommissions(commissionsRes.error);
+  renderNotifs(messagesRes.error);
+  renderCournselAdmin(cournselRes.error);
+  renderCommissions();
+  renderAdmins();
+  renderControles();
+  populateRestaurantStoreSelect();
+
+  if(ordersRes.error) toast('Statistiques commandes indisponibles : '+ordersRes.error.message);
+  if(productsRes.error) toast('Statistiques produits indisponibles : '+productsRes.error.message);
+}
+
+function renderGlobalStats(){
+  const el = document.getElementById('globalStatsRow');
+  if(!el) return;
+  const totalOrders = allOrders.length;
+  const totalRevenue = allOrders.reduce((sum,o)=>sum + (Number(o.amount)||0), 0);
+  const delivered = allOrders.filter(o=>o.status==='delivered').length;
+  const stats = [
+    { num: allStores.length, lbl:'Boutiques inscrites', ico:'store', acc:'' },
+    { num: allProducts.length, lbl:'Produits en ligne', ico:'bag', acc:'' },
+    { num: totalOrders, lbl:'Commandes totales', ico:'package', acc:'acc-mango' },
+    { num: delivered, lbl:'Commandes livrées', ico:'package', acc:'acc-green' },
+    { num: totalRevenue.toLocaleString('fr-FR')+' FCFA', lbl:"Chiffre d'affaires total", ico:'card', acc:'acc-green' }
+  ];
+  el.innerHTML = stats.map(s=>
+    `<div class="stat-card ${s.acc}">
+      <div class="top-row"><span class="lbl">${s.lbl}</span><span class="ico">${icon(s.ico,16)}</span></div>
+      <div class="num">${s.num}</div>
+    </div>`
+  ).join('');
+}
+
+function renderStats(){
+  const total = allStores.length;
+  const active = allStores.filter(s=>s.subscription_status==='active').length;
+  const revenue = allStores
+    .filter(s=>s.subscription_status==='active' && PLANS[s.subscription_plan])
+    .reduce((sum,s)=>sum + PLANS[s.subscription_plan].price, 0);
+  const stats = [
+    { num: total, lbl: 'Boutiques', ico:'store', acc:'' },
+    { num: active, lbl: 'Abonnements actifs', ico:'key', acc:'acc-green' },
+    { num: revenue.toLocaleString('fr-FR')+' FCFA', lbl: 'Revenu mensuel estimé', ico:'card', acc:'acc-mango' }
+  ];
+  document.getElementById('statsRow').innerHTML = stats.map(s=>
+    `<div class="stat-card ${s.acc}">
+      <div class="top-row"><span class="lbl">${s.lbl}</span><span class="ico">${icon(s.ico,16)}</span></div>
+      <div class="num">${s.num}</div>
+    </div>`
+  ).join('');
+}
+
+function statusClass(status){
+  if(status==='active') return 'badge-status-active';
+  if(status==='pending' || status==='building') return 'badge-status-pending';
+  return 'badge-status-expired';
+}
+
+function renderList(){
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const statusFilter = document.getElementById('filterStatus').value;
+  let list = allStores.filter(s=>{
+    const hay = [s.name, s.phone, s.login_id, s.slug].filter(Boolean).join(' ').toLowerCase();
+    const matchesQ = !q || hay.includes(q);
+    let matchesStatus = true;
+    if(statusFilter==='active') matchesStatus = s.subscription_status==='active';
+    else if(statusFilter==='pending') matchesStatus = s.subscription_status==='pending' || s.subscription_status==='building';
+    else if(statusFilter==='expired') matchesStatus = !s.subscription_status || s.subscription_status==='expired' || s.subscription_status==='none';
+    return matchesQ && matchesStatus;
+  });
+  const listEl = document.getElementById('storeList');
+  if(!list.length){ listEl.innerHTML = '<div class="empty">Aucune boutique ne correspond.</div>'; return; }
+  listEl.innerHTML = list.map(s=>{
+    const plan = PLANS[s.subscription_plan];
+    const planBadge = plan
+      ? `<span class="badge ${plan.cls}"><span class="dot"></span>${plan.label}</span>`
+      : `<span class="badge badge-plan-none">Aucune formule</span>`;
+    const status = s.subscription_status || 'none';
+    const statusBadge = `<span class="badge ${statusClass(status)}"><span class="dot"></span>${STATUS_LABELS[status]||status}</span>`;
+    return `<div class="store-row" data-id="${s.id}">
+      <div class="who">
+        <div class="avatar">${initials(s.name)}</div>
+        <div class="info">
+          <div class="name">${s.name||'Boutique sans nom'}</div>
+          <div class="meta">${s.phone||'—'} · ${s.login_id||''}</div>
+        </div>
+      </div>
+      <div><span class="cell-lbl">Formule</span>${planBadge}</div>
+      <div><span class="cell-lbl">Statut</span>${statusBadge}</div>
+      <div><span class="cell-lbl">Renouvellement</span><span class="renews">${s.subscription_renews_at ? 'jusqu\'au '+fmtDate(s.subscription_renews_at) : '—'}</span></div>
+      <div class="actions"><button class="btn btn-outline btn-sm" onclick="openStoreModal('${s.id}')">Gérer</button></div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('searchInput').addEventListener('input', renderList);
+document.getElementById('filterStatus').addEventListener('change', renderList);
+
+function renderBoutiquesList(){
+  const listEl = document.getElementById('boutiquesList');
+  if(!allStores.length){ listEl.innerHTML = '<div class="empty">Aucune boutique pour le moment.</div>'; return; }
+  listEl.innerHTML = allStores.map(s=>`
+    <div class="store-row simple">
+      <div class="who">
+        <div class="avatar">${initials(s.name)}</div>
+        <div class="info">
+          <div class="name">${s.name||'Boutique sans nom'}</div>
+          <div class="meta">${s.phone||'—'}</div>
+        </div>
+      </div>
+      <div><span class="cell-lbl">Identifiant</span><span class="renews">${s.login_id||'—'}${s.slug ? ' · /'+s.slug : ''}</span></div>
+      <div><span class="cell-lbl">Inscrite le</span><span class="renews">${fmtDate(s.created_at)}</span></div>
+    </div>`
+  ).join('');
+}
+
+/* ---------------- Modal boutique ---------------- */
+function openStoreModal(id){
+  const s = allStores.find(x=>x.id===id);
+  if(!s) return;
+  activeStoreId = id;
+  document.getElementById('modalAvatar').textContent = initials(s.name);
+  document.getElementById('modalStoreName').textContent = s.name || 'Boutique sans nom';
+  document.getElementById('modalStoreMeta').textContent = `${s.phone||'—'} · inscrite le ${fmtDate(s.created_at)}`;
+  document.getElementById('modalPlan').value = PLANS[s.subscription_plan] ? s.subscription_plan : 'free';
+  document.getElementById('modalDuration').value = '30';
+  document.getElementById('codeResult').style.display = 'none';
+  document.getElementById('storeModal').classList.add('open');
+}
+function closeStoreModal(){
+  document.getElementById('storeModal').classList.remove('open');
+  activeStoreId = null;
+}
+document.getElementById('closeModalBtn').addEventListener('click', closeStoreModal);
+document.getElementById('closeModalBtnX').addEventListener('click', closeStoreModal);
+document.getElementById('storeModal').addEventListener('click', e=>{ if(e.target.id==='storeModal') closeStoreModal(); });
+
+document.getElementById('validatePaymentBtn').addEventListener('click', async ()=>{
+  if(!activeStoreId) return;
+  const plan = document.getElementById('modalPlan').value;
+  const days = Number(document.getElementById('modalDuration').value);
+  const renewsAt = new Date(Date.now() + days*86400000).toISOString();
+  const btn = document.getElementById('validatePaymentBtn');
+  btn.textContent = 'Validation…'; btn.disabled = true;
+  const { error } = await sb.rpc('admin_set_subscription', {
+    p_store_id: activeStoreId,
+    p_plan: plan,
+    p_status: 'active',
+    p_renews_at: renewsAt
+  });
+  btn.textContent = 'Valider le paiement'; btn.disabled = false;
+  if(error){ toast('Erreur : '+error.message); return; }
+  toast('Abonnement activé jusqu\'au '+fmtDate(renewsAt));
+  closeStoreModal();
+  loadStores();
+});
+
+document.getElementById('suspendBtn').addEventListener('click', async ()=>{
+  if(!activeStoreId) return;
+  if(!confirm('Suspendre l\'abonnement de cette boutique ?')) return;
+  const { error } = await sb.rpc('admin_suspend_subscription', { p_store_id: activeStoreId });
+  if(error){ toast('Erreur : '+error.message); return; }
+  toast('Abonnement suspendu.');
+  closeStoreModal();
+  loadStores();
+});
+
+document.getElementById('genCodeBtn').addEventListener('click', async ()=>{
+  const plan = document.getElementById('modalPlan').value;
+  const days = Number(document.getElementById('modalDuration').value);
+  const btn = document.getElementById('genCodeBtn');
+  btn.textContent = 'Génération…'; btn.disabled = true;
+  try{
+    const { data, error } = await sb.rpc('generate_activation_key', { p_plan: plan, p_duration_days: days });
+    btn.textContent = 'Générer un code d\'activation'; btn.disabled = false;
+    if(error) throw error;
+    const code = typeof data === 'string' ? data : (data?.code || JSON.stringify(data));
+    const box = document.getElementById('codeResult');
+    box.textContent = code;
+    box.style.display = 'block';
+  }catch(e){
+    btn.textContent = 'Générer un code d\'activation'; btn.disabled = false;
+    toast('Génération indisponible : '+(e.message||'fonction introuvable'));
+  }
+});
+
+/* ---------------- Utilitaires communs aux nouvelles sections ---------------- */
+function storeById(id){ return allStores.find(s=>s.id===id); }
+function storeName(id){ const s = storeById(id); return s ? (s.name||'Boutique sans nom') : (id||'—'); }
+function fmtFCFA(n){ return (Number(n)||0).toLocaleString('fr-FR')+' FCFA'; }
+function escHtml(str){
+  return String(str??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------------- Utilisateurs & comptes ---------------- */
+function renderUsersList(){
+  const el = document.getElementById('usersList');
+  if(!el) return;
+  const q = (document.getElementById('usersSearchInput')?.value||'').trim().toLowerCase();
+  const list = allStores.filter(s=>{
+    if(!q) return true;
+    const hay = [s.name, s.phone, s.login_id, s.email, s.slug].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  if(!list.length){ el.innerHTML = '<div class="empty">Aucun compte ne correspond.</div>'; return; }
+  el.innerHTML = list.map(s=>`
+    <div class="store-row simple">
+      <div class="who">
+        <div class="avatar">${initials(s.name)}</div>
+        <div class="info">
+          <div class="name">${escHtml(s.name||'Boutique sans nom')}</div>
+          <div class="meta">${escHtml(s.phone||'—')}</div>
+        </div>
+      </div>
+      <div><span class="cell-lbl">Identifiant / contact</span><span class="renews">${escHtml(s.login_id||s.email||'—')}</span></div>
+      <div><span class="cell-lbl">Créé le</span><span class="renews">${fmtDate(s.created_at)}</span></div>
+    </div>`
+  ).join('');
+}
+document.getElementById('usersSearchInput')?.addEventListener('input', renderUsersList);
+
+/* ---------------- Clients des boutiques (déduits des commandes) ---------------- */
+function buildClientIndex(){
+  const map = new Map();
+  allOrders.forEach(o=>{
+    const phone = o.customer?.phone || o.customer_phone || '—';
+    const name = o.customer?.name || o.customer_name || 'Client';
+    const key = phone!=='—' ? phone : name+'|'+o.store_id;
+    if(!map.has(key)) map.set(key, { name, phone, stores:new Set(), orders:0, total:0 });
+    const c = map.get(key);
+    c.orders += 1;
+    c.total += Number(o.amount)||0;
+    c.stores.add(o.store_id);
+  });
+  return [...map.values()].sort((a,b)=>b.total-a.total);
+}
+function renderClientsList(){
+  const el = document.getElementById('clientsList');
+  if(!el) return;
+  const q = (document.getElementById('clientsSearchInput')?.value||'').trim().toLowerCase();
+  let list = buildClientIndex();
+  if(q) list = list.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(q));
+  if(!list.length){ el.innerHTML = '<div class="empty">Aucun client trouvé (vérifiez que les commandes contiennent bien un champ « customer »).</div>'; return; }
+  el.innerHTML = list.slice(0,300).map(c=>`
+    <div class="store-row">
+      <div class="who">
+        <div class="avatar">${initials(c.name)}</div>
+        <div class="info">
+          <div class="name">${escHtml(c.name)}</div>
+          <div class="meta">${escHtml(c.phone)}</div>
+        </div>
+      </div>
+      <div><span class="cell-lbl">Boutiques</span><span class="renews">${c.stores.size}</span></div>
+      <div><span class="cell-lbl">Commandes</span><span class="renews">${c.orders}</span></div>
+      <div><span class="cell-lbl">Total dépensé</span><span class="renews">${fmtFCFA(c.total)}</span></div>
+      <div class="actions"></div>
+    </div>`
+  ).join('');
+}
+document.getElementById('clientsSearchInput')?.addEventListener('input', renderClientsList);
+
+/* ---------------- Commandes ---------------- */
+const ORDER_STATUS_LABELS = { pending:'En attente', confirmed:'Confirmée', shipped:'En livraison', delivered:'Livrée', cancelled:'Annulée' };
+function orderStatusClass(status){
+  if(status==='delivered') return 'badge-status-active';
+  if(status==='pending' || status==='confirmed' || status==='shipped') return 'badge-status-pending';
+  return 'badge-status-expired';
+}
+function renderOrdersList(){
+  const el = document.getElementById('ordersList');
+  if(!el) return;
+  const q = (document.getElementById('ordersSearchInput')?.value||'').trim().toLowerCase();
+  const statusFilter = document.getElementById('ordersFilterStatus')?.value||'';
+  let list = allOrders.filter(o=>{
+    const hay = [o.number, o.customer?.name, o.customer?.phone, storeName(o.store_id)].filter(Boolean).join(' ').toLowerCase();
+    const matchesQ = !q || hay.includes(q);
+    const matchesStatus = !statusFilter || o.status===statusFilter;
+    return matchesQ && matchesStatus;
+  });
+  if(!list.length){ el.innerHTML = '<div class="empty">Aucune commande ne correspond.</div>'; return; }
+  el.innerHTML = list.slice(0,300).map(o=>`
+    <div class="store-row">
+      <div class="who">
+        <div class="avatar">#</div>
+        <div class="info">
+          <div class="name">#${escHtml(o.number||o.id)}</div>
+          <div class="meta">${escHtml(o.customer?.name||'Client')}</div>
+        </div>
+      </div>
+      <div><span class="cell-lbl">Boutique</span><span class="renews">${escHtml(storeName(o.store_id))}</span></div>
+      <div><span class="cell-lbl">Montant</span><span class="renews">${fmtFCFA(o.amount)}</span></div>
+      <div><span class="cell-lbl">Statut</span><span class="badge ${orderStatusClass(o.status)}"><span class="dot"></span>${ORDER_STATUS_LABELS[o.status]||o.status||'—'}</span></div>
+      <div><span class="cell-lbl">Date</span><span class="renews">${fmtDate(o.created_at)}</span></div>
+    </div>`
+  ).join('');
+}
+document.getElementById('ordersSearchInput')?.addEventListener('input', renderOrdersList);
+document.getElementById('ordersFilterStatus')?.addEventListener('change', renderOrdersList);
+
+/* ---------------- Restaurant (Crêpes & Jus) — nouveau module, réutilise stores/orders/products ---------------- */
+let restaurantStoreId = null;
+function populateRestaurantStoreSelect(){
+  const sel = document.getElementById('restaurantStoreSelect');
+  if(!sel) return;
+  const prev = restaurantStoreId || sel.value;
+  sel.innerHTML = '<option value="">— Choisir la boutique —</option>' + allStores.map(s=>
+    `<option value="${s.id}">${escHtml(s.name||'Boutique sans nom')}</option>`
+  ).join('');
+  if(prev && allStores.some(s=>s.id===prev)){
+    sel.value = prev;
+  }else{
+    const guess = allStores.find(s=>/crêpe|crepe|jus|restaurant/i.test(s.name||''));
+    if(guess) sel.value = guess.id;
+  }
+  restaurantStoreId = sel.value || null;
+  renderRestaurant();
+}
+document.getElementById('restaurantStoreSelect')?.addEventListener('change', (e)=>{
+  restaurantStoreId = e.target.value || null;
+  renderRestaurant();
+});
+function renderRestaurant(){
+  const emptyEl = document.getElementById('restaurantEmpty');
+  const contentEl = document.getElementById('restaurantContent');
+  if(!emptyEl || !contentEl) return;
+  if(!restaurantStoreId){
+    emptyEl.style.display = 'block';
+    contentEl.style.display = 'none';
+    return;
+  }
+  emptyEl.style.display = 'none';
+  contentEl.style.display = 'block';
+
+  const products = allProducts.filter(p=>p.store_id===restaurantStoreId);
+  const orders = allOrders.filter(o=>o.store_id===restaurantStoreId);
+  const revenue = orders.reduce((sum,o)=>sum+(Number(o.amount)||0),0);
+
+  document.getElementById('restaurantStatsRow').innerHTML = `
+    <div class="stat-card"><div class="top-row"><span class="lbl">Produits</span></div><div class="num">${products.length}</div></div>
+    <div class="stat-card acc-green"><div class="top-row"><span class="lbl">Commandes</span></div><div class="num">${orders.length}</div></div>
+    <div class="stat-card acc-mango"><div class="top-row"><span class="lbl">Revenu total</span></div><div class="num">${fmtFCFA(revenue)}</div></div>
+  `;
+
+  const prodEl = document.getElementById('restaurantProductsList');
+  if(!products.length){
+    prodEl.innerHTML = '<div class="empty">Aucun produit pour cette boutique.</div>';
+  }else{
+    prodEl.innerHTML = products.map(p=>`
+      <div class="store-row simple">
+        <div class="who"><div class="info"><div class="name">${escHtml(p.name||p.title||'Produit sans nom')}</div></div></div>
+        <div><span class="cell-lbl">Prix</span><span class="renews">${fmtFCFA(p.price)}</span></div>
+        <div><span class="cell-lbl">Stock</span><span class="renews">${p.stock!=null?p.stock:(p.quantity!=null?p.quantity:'—')}</span></div>
+      </div>`
+    ).join('');
+  }
+
+  const ordEl = document.getElementById('restaurantOrdersList');
+  if(!orders.length){
+    ordEl.innerHTML = '<div class="empty">Aucune commande pour cette boutique.</div>';
+  }else{
+    ordEl.innerHTML = orders.slice(0,300).map(o=>`
+      <div class="store-row">
+        <div class="who">
+          <div class="avatar">#</div>
+          <div class="info"><div class="name">#${escHtml(o.number||o.id)}</div></div>
+        </div>
+        <div><span class="cell-lbl">Client</span><span class="renews">${escHtml(o.customer?.name||'Client')}</span></div>
+        <div><span class="cell-lbl">Montant</span><span class="renews">${fmtFCFA(o.amount)}</span></div>
+        <div><span class="cell-lbl">Statut</span><span class="badge ${orderStatusClass(o.status)}"><span class="dot"></span>${ORDER_STATUS_LABELS[o.status]||o.status||'—'}</span></div>
+        <div><span class="cell-lbl">Date</span><span class="renews">${fmtDate(o.created_at)}</span></div>
+      </div>`
+    ).join('');
+  }
+}
+
+/* ---------------- Anomalies (détection heuristique, sans table dédiée) ---------------- */
+function renderAnomalies(){
+  const el = document.getElementById('anomaliesList');
+  if(!el) return;
+  const anomalies = [];
+  const now = Date.now();
+
+  allOrders.forEach(o=>{
+    const ageH = (now - new Date(o.created_at).getTime())/3600000;
+    if((o.status==='pending'||o.status==='confirmed') && ageH > 48){
+      anomalies.push({ title:'Commande bloquée', detail:`#${o.number||o.id} — ${storeName(o.store_id)} — en attente depuis ${Math.round(ageH/24)} j`, id:o.id });
+    }
+    if(Number(o.amount) > 500000){
+      anomalies.push({ title:'Montant inhabituel', detail:`#${o.number||o.id} — ${storeName(o.store_id)} — ${fmtFCFA(o.amount)}`, id:o.id });
+    }
+  });
+
+  allStores.forEach(s=>{
+    if(s.subscription_status==='active' && s.subscription_renews_at && new Date(s.subscription_renews_at).getTime() < now){
+      anomalies.push({ title:'Abonnement expiré non mis à jour', detail:`${s.name||'Boutique'} — marquée active mais échue depuis le ${fmtDate(s.subscription_renews_at)}`, storeId:s.id });
+    }
+    const productCount = allProducts.filter(p=>p.store_id===s.id).length;
+    if(s.subscription_status==='active' && productCount===0){
+      anomalies.push({ title:'Abonnement actif sans produit', detail:`${s.name||'Boutique'} — 0 produit en ligne`, storeId:s.id });
+    }
+  });
+
+  if(!anomalies.length){ el.innerHTML = '<div class="empty">Aucune anomalie détectée pour le moment.</div>'; return; }
+  el.innerHTML = anomalies.map(a=>`
+    <div class="store-row simple">
+      <div class="who"><div class="info"><div class="name">${escHtml(a.title)}</div></div></div>
+      <div><span class="renews">${escHtml(a.detail)}</span></div>
+      <div class="actions">${a.storeId?`<button class="btn btn-outline btn-sm" onclick="openStoreModal('${a.storeId}')">Voir la boutique</button>`:''}</div>
+    </div>`
+  ).join('');
+}
+
+/* ---------------- Paiements (échéances d'abonnement) ---------------- */
+function renderPayments(hadError){
+  const el = document.getElementById('paymentsList');
+  const statsEl = document.getElementById('paymentsStatsRow');
+  if(!el) return;
+  if(hadError){
+    el.innerHTML = '<div class="empty">Table « subscription_installments » introuvable ou inaccessible. Cette section s\'activera automatiquement une fois la table présente côté Supabase.</div>';
+    if(statsEl) statsEl.innerHTML = '';
+    return;
+  }
+  const total = allInstallments.reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const paid = allInstallments.filter(p=>p.status==='paid'||p.status==='completed').reduce((s,p)=>s+(Number(p.amount)||0),0);
+  if(statsEl){
+    statsEl.innerHTML = [
+      { num: allInstallments.length, lbl:'Échéances', ico:'card', acc:'' },
+      { num: fmtFCFA(paid), lbl:'Montant encaissé', ico:'card', acc:'acc-green' },
+      { num: fmtFCFA(total-paid), lbl:'Montant en attente', ico:'card', acc:'acc-mango' }
+    ].map(s=>`<div class="stat-card ${s.acc}"><div class="top-row"><span class="lbl">${s.lbl}</span><span class="ico">${icon(s.ico,16)}</span></div><div class="num">${s.num}</div></div>`).join('');
+  }
+  if(!allInstallments.length){ el.innerHTML = '<div class="empty">Aucun paiement enregistré.</div>'; return; }
+  el.innerHTML = allInstallments.slice(0,300).map(p=>`
+    <div class="store-row simple">
+      <div class="who"><div class="info"><div class="name">${escHtml(storeName(p.store_id))}</div><div class="meta">${fmtDate(p.created_at)}</div></div></div>
+      <div><span class="renews">${fmtFCFA(p.amount)}</span></div>
+      <div><span class="badge ${p.status==='paid'||p.status==='completed'?'badge-status-active':'badge-status-pending'}"><span class="dot"></span>${escHtml(p.status||'—')}</span></div>
+    </div>`
+  ).join('');
+}
+
+/* ---------------- Commissions ---------------- */
+function derivedCommissions(){
+  const rows=[];
+  allOrders.forEach(o=>{
+    const orderTotal = Number(o.amount)||0;
+    if(o.status==='cancelled' || orderTotal<=0) return;
+    // 5% de commission sur le montant total de chaque commande.
+    rows.push({id:'derived-'+o.id,store_id:o.store_id,order_id:o.id,number:o.number,item_name:'Total commande',sold:orderTotal,amount:orderTotal*0.05,status:'calculated',created_at:o.delivered_at||o.created_at});
+  });
+  return rows;
+}
+function renderCommissions(){
+  const el=document.getElementById('commissionsList'), statsEl=document.getElementById('commissionsStatsRow');
+  if(!el) return;
+  const derived=derivedCommissions();
+  const recorded=allCommissions.map(c=>({...c,source:'recorded'}));
+  const rows=[...recorded,...derived];
+  const total=rows.reduce((s,c)=>s+(Number(c.amount)||0),0);
+  if(statsEl) statsEl.innerHTML=[
+    {num:rows.length,lbl:'Commissions affichées',ico:'percent',acc:''},
+    {num:fmtFCFA(total),lbl:'Total commissions SIAMS',ico:'percent',acc:'acc-green'},
+    {num:'5 %',lbl:'Taux SIAMS',ico:'percent',acc:''}
+  ].map(x=>`<div class="stat-card ${x.acc}"><div class="top-row"><span class="lbl">${x.lbl}</span><span class="ico">${icon(x.ico,16)}</span></div><div class="num">${x.num}</div></div>`).join('');
+  if(!rows.length){el.innerHTML='<div class="empty">Aucune commission calculée. Une commande doit dépasser 2 000 FCFA.</div>';return;}
+  el.innerHTML=rows.slice(0,300).map(c=>`<div class="store-row simple">
+    <div class="who"><div class="info"><div class="name">${escHtml(storeName(c.store_id))}</div><div class="meta">${c.number?'Commande #'+escHtml(c.number):''}${c.item_name?' · '+escHtml(c.item_name):''} · ${fmtDate(c.created_at)}</div></div></div>
+    <div><span class="renews">Vendu : ${fmtFCFA(c.sold||0)}</span></div>
+    <div><span class="renews">5 % = ${fmtFCFA(c.amount||0)}</span></div>
+    <div><span class="badge ${c.source==='recorded'?'badge-status-active':'badge-status-pending'}"><span class="dot"></span>${c.source==='recorded'?'Enregistrée':'Calculée'}</span></div>
+  </div>`).join('');
+}
+
+/* ---------------- Cournsel SIAMS global (admin uniquement) ---------------- */
+function renderCournselAdmin(hadError){
+  const el=document.getElementById('cournselAdminList'); if(!el) return;
+  if(hadError){el.innerHTML='<div class="cournsel-empty">Table siams_cournsel_items absente ou inaccessible. Exécute le SQL Cournsel V58.</div>';return;}
+  if(!allCournsel.length){el.innerHTML='<div class="cournsel-empty">Aucune publication pour le moment.</div>';return;}
+  el.innerHTML=allCournsel.map(x=>{
+    const media=x.media_url ? (x.type==='video'?`<video src="${escHtml(x.media_url)}" muted preload="metadata"></video>`:`<img src="${escHtml(x.media_url)}" alt="">`) : '<span>📢</span>';
+    return `<div class="cournsel-item"><div class="cournsel-thumb">${media}</div><div><strong>${escHtml(x.title)}</strong><div class="cournsel-meta">${escHtml(x.description||'')} · ${x.type||'announcement'} · ${fmtDate(x.created_at)}</div></div><div class="cournsel-actions"><button class="btn btn-outline btn-sm" onclick="toggleCournsel('${x.id}',${!x.active})">${x.active?'Masquer':'Publier'}</button><button class="btn btn-outline btn-sm" onclick="deleteCournsel('${x.id}')">Supprimer</button></div></div>`;
+  }).join('');
+}
+async function publishCournsel(){
+  const type=document.getElementById('cournselType')?.value||'announcement';
+  const title=(document.getElementById('cournselTitle')?.value||'').trim();
+  const description=(document.getElementById('cournselDescription')?.value||'').trim();
+  const link_url=(document.getElementById('cournselLink')?.value||'').trim()||null;
+  const file=document.getElementById('cournselFile')?.files?.[0]||null;
+  if(!title){toast('Ajoute un titre.');return;}
+  const btn=document.getElementById('publishCournselBtn'); btn.disabled=true; btn.textContent='Publication…';
+  try{
+    let media_url=null;
+    if(file){
+      const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const path=`${Date.now()}_${crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)}.${ext}`;
+      const up=await sb.storage.from('siams-cournsel').upload(path,file,{upsert:false,contentType:file.type||undefined});
+      if(up.error) throw up.error;
+      media_url=sb.storage.from('siams-cournsel').getPublicUrl(path).data.publicUrl;
+    }
+    const {error}=await sb.from('siams_cournsel_items').insert({id:(crypto.randomUUID?crypto.randomUUID():Date.now().toString()),type,title,description,media_url,link_url,active:true,position:0});
+    if(error) throw error;
+    toast('Publication SIAMS envoyée à tous les Cournsel clients.');
+    document.getElementById('cournselTitle').value='';document.getElementById('cournselDescription').value='';document.getElementById('cournselFile').value='';document.getElementById('cournselLink').value='';
+    await refreshCournsel();
+  }catch(e){toast('Erreur Cournsel : '+(e.message||e));}
+  finally{btn.disabled=false;btn.textContent='Publier sur tous les Cournsel';}
+}
+async function refreshCournsel(){
+  const {data,error}=await sb.from('siams_cournsel_items').select('*').order('position',{ascending:true}).order('created_at',{ascending:false});
+  allCournsel=error?[]:(data||[]); renderCournselAdmin(error);
+}
+async function toggleCournsel(id,active){
+  const {error}=await sb.from('siams_cournsel_items').update({active}).eq('id',id);
+  if(error){toast('Erreur : '+error.message);return;} await refreshCournsel();
+}
+async function deleteCournsel(id){
+  if(!confirm('Supprimer définitivement cette publication ?')) return;
+  const {error}=await sb.from('siams_cournsel_items').delete().eq('id',id);
+  if(error){toast('Erreur : '+error.message);return;} await refreshCournsel(); toast('Publication supprimée.');
+}
+document.getElementById('publishCournselBtn')?.addEventListener('click',publishCournsel);
+document.getElementById('refreshCournselBtn')?.addEventListener('click',refreshCournsel);
+
+/* ---------------- Notifications ---------------- */
+function renderNotifs(hadError){
+  const el = document.getElementById('notifsList');
+  if(!el) return;
+  if(hadError){
+    el.innerHTML = '<div class="empty">Table « store_messages » introuvable ou inaccessible.</div>';
+    return;
+  }
+  if(!allMessages.length){ el.innerHTML = '<div class="empty">Aucun message envoyé pour le moment.</div>'; return; }
+  el.innerHTML = allMessages.slice(0,300).map(m=>`
+    <div class="store-row simple">
+      <div class="who"><div class="info"><div class="name">${escHtml(m.title)}</div><div class="meta">${escHtml((m.body||'').slice(0,80))}</div></div></div>
+      <div><span class="renews">${m.store_id ? escHtml(storeName(m.store_id)) : 'Toutes les boutiques'}</span></div>
+      <div><span class="renews">${fmtDate(m.created_at)}</span></div>
+    </div>`
+  ).join('');
+}
+document.getElementById('newNotifBtn')?.addEventListener('click', async ()=>{
+  const title = prompt('Titre du message :');
+  if(!title) return;
+  const body = prompt('Contenu du message :')||'';
+  const storeIdInput = prompt("ID de la boutique ciblée (laisser vide pour un message à toutes les boutiques) :");
+  const { error } = await sb.from('store_messages').insert({
+    title, body, store_id: storeIdInput || null, active: true
+  });
+  if(error){ toast('Erreur : '+error.message); return; }
+  toast('Message publié.');
+  loadStores();
+});
+
+/* ---------------- Changement d’e-mail administrateur ---------------- */
+const CHANGE_ADMIN_EMAIL_FUNCTION = SUPABASE_URL + '/functions/v1/change-admin-email';
+
+async function changeAdminEmail(){
+  const btn = document.getElementById('changeAdminEmailBtn');
+  const input = document.getElementById('newAdminEmail');
+  const currentEl = document.getElementById('currentAdminEmail');
+  const newEmail = (input?.value || '').trim().toLowerCase();
+  if(!newEmail){ toast('Saisis le nouvel e-mail.'); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)){ toast('Adresse e-mail invalide.'); return; }
+  if(!confirm('Confirmer le changement de l’e-mail administrateur vers « '+newEmail+' » ?')) return;
+  btn.disabled = true; btn.textContent = 'Modification…';
+  try{
+    const { data:{ session }, error:sessionError } = await sb.auth.getSession();
+    if(sessionError) throw sessionError;
+    if(!session?.user?.id) throw new Error('Session administrateur introuvable.');
+    const res = await fetch(CHANGE_ADMIN_EMAIL_FUNCTION, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+      body:JSON.stringify({user_id:session.user.id,new_email:newEmail})
+    });
+    let payload=null; try{ payload=await res.json(); }catch(e){}
+    if(!res.ok || !payload?.success) throw new Error(payload?.error || ('Erreur HTTP '+res.status));
+    if(currentEl) currentEl.textContent = payload.email || newEmail;
+    toast('E-mail administrateur modifié avec succès.'); input.value='';
+    setTimeout(async ()=>{
+      try{ await sb.auth.signOut(); }catch(e){}
+      document.getElementById('appScreen').style.display='none';
+      document.getElementById('loginScreen').style.display='flex';
+      document.getElementById('loginEmail').value=payload.email || newEmail;
+      document.getElementById('loginPassword').value='';
+      const err=document.getElementById('loginErr');
+      if(err){err.textContent='E-mail modifié. Reconnectez-vous avec la nouvelle adresse.';err.style.display='block';}
+    },900);
+  }catch(e){ toast('Impossible de changer l’e-mail : '+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent='Changer l’e-mail'; }
+}
+document.getElementById('changeAdminEmailBtn')?.addEventListener('click',changeAdminEmail);
+
+/* ---------------- Administrateurs ---------------- */
+function renderAdmins(){
+  const el = document.getElementById('adminsList');
+  if(!el) return;
+  el.innerHTML = ADMIN_EMAILS.map(email=>`
+    <div class="store-row simple">
+      <div class="who"><div class="avatar">${initials(email)}</div><div class="info"><div class="name">${escHtml(email)}</div></div></div>
+      <div><span class="badge badge-status-active"><span class="dot"></span>Actif</span></div>
+      <div class="actions"></div>
+    </div>`
+  ).join('');
+}
+
+/* ---------------- Contrôles & validations ---------------- */
+function renderControles(){
+  const el = document.getElementById('controlesList');
+  if(!el) return;
+  const items = [];
+  allStores.forEach(s=>{
+    if(s.subscription_status==='pending' || s.subscription_status==='building'){
+      items.push({ title:'Paiement à valider', detail:`${s.name||'Boutique'} — formule demandée : ${PLANS[s.subscription_plan]?.label||s.subscription_plan||'—'}`, storeId:s.id });
+    }
+  });
+  if(!items.length){ el.innerHTML = '<div class="empty">Aucune validation en attente.</div>'; return; }
+  el.innerHTML = items.map(it=>`
+    <div class="store-row simple">
+      <div class="who"><div class="info"><div class="name">${escHtml(it.title)}</div></div></div>
+      <div><span class="renews">${escHtml(it.detail)}</span></div>
+      <div class="actions"><button class="btn btn-primary btn-sm" onclick="openStoreModal('${it.storeId}')">Traiter</button></div>
+    </div>`
+  ).join('');
+}
+
+
+/* ================= SIAMS V59 — Demandes de comptes ================= */
+let allRegistrationRequests=[];
+function requestStatusLabel(s){return s==='approved'?'Approuvée':s==='rejected'?'Refusée':'En attente';}
+function requestBadge(s){return s==='approved'?'badge-status-active':s==='rejected'?'badge-status-expired':'badge-status-pending';}
+async function loadRegistrationRequests(){
+  const el=document.getElementById('requestsList'); if(!el)return;
+  startRegistrationRequestsRealtime();
+  el.innerHTML='<div class="request-empty">Chargement des demandes…</div>';
+  try{
+    const {data,error}=await sb.from('registration_requests').select('*').order('created_at',{ascending:false}).limit(100);
+    if(error) throw error;
+    allRegistrationRequests=data||[];
+    renderRegistrationRequests();
+  }catch(e){
+    try{allRegistrationRequests=JSON.parse(localStorage.getItem('siams_registration_requests')||'[]');renderRegistrationRequests(true);}catch(_){el.innerHTML='<div class="request-empty">Impossible de charger les demandes. Vérifie que la table <code>registration_requests</code> est disponible dans Supabase.</div>';}
+  }
+}
+function renderRegistrationRequests(localFallback=false){
+  const el=document.getElementById('requestsList'), stats=document.getElementById('requestsStats'); if(!el)return;
+  const pending=allRegistrationRequests.filter(r=>(r.status||'pending')==='pending').length;
+  const approved=allRegistrationRequests.filter(r=>r.status==='approved').length;
+  const rejected=allRegistrationRequests.filter(r=>r.status==='rejected').length;
+  if(stats)stats.innerHTML=[
+    {num:pending,lbl:'En attente',ico:'clipcheck',acc:'acc-mango'},
+    {num:approved,lbl:'Approuvées',ico:'shielduser',acc:'acc-green'},
+    {num:rejected,lbl:'Refusées',ico:'alert',acc:''}
+  ].map(x=>`<div class="stat-card ${x.acc}"><div class="top-row"><span class="lbl">${x.lbl}</span><span class="ico">${icon(x.ico,16)}</span></div><div class="num">${x.num}</div></div>`).join('');
+  if(!allRegistrationRequests.length){el.innerHTML='<div class="request-empty">Aucune demande de compte pour le moment.</div>';return;}
+  el.innerHTML=allRegistrationRequests.map(r=>{
+    const status=r.status||'pending';
+    const code=r.activation_code||r.activation_key||(()=>{try{return localStorage.getItem('siams_activation_'+r.id)||''}catch(e){return ''}})();
+    return `<article class="request-card" data-request-id="${escHtml(r.id||'')}">
+      <div class="request-top"><div><div class="request-name">${escHtml(r.name||'Nouveau marchand')}</div><div class="request-meta">${escHtml(r.shop||'Boutique non renseignée')} · ${fmtDate(r.created_at||r.createdAt)}</div></div><span class="badge ${requestBadge(status)}"><span class="dot"></span>${requestStatusLabel(status)}</span></div>
+      <div class="request-details"><b>E-mail :</b> ${escHtml(r.email||'—')}<br><b>Téléphone :</b> ${escHtml(r.phone||'—')}<br><b>Demande :</b> ${escHtml(r.request||'Création de compte SIAMS')} ${r.source?'<br><b>Source :</b> '+escHtml(r.source):''}</div>
+      ${code?`<div class="activation-panel">
+        <div style="font-size:10px;font-weight:800;color:var(--text-mid);letter-spacing:.08em;text-transform:uppercase">Code d’activation</div>
+        <div class="activation-code">${escHtml(code)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px">
+          <button class="btn btn-ghost btn-sm" onclick="copyActivationCode('${escHtml(code)}')">Copier le code</button>
+          ${r.email?`<button class="btn btn-primary btn-sm" onclick="sendActivationByEmail('${escHtml(r.email)}','${escHtml(code)}','${escHtml(r.activation_expires_at||'')}')">Renvoyer par e-mail</button>`:''}
+        </div>
+        ${r.activation_expires_at?`<div class="v61-expiry">Expire le ${escHtml(new Date(r.activation_expires_at).toLocaleString('fr-FR'))}</div>`:''}
+      </div>`:''}
+      <div class="request-actions">${status==='pending'?`<button class="btn btn-primary" onclick="approveAndGenerate('${escHtml(r.id||'')}',this)">✓ Approuver + générer le code</button><button class="btn btn-outline" onclick="rejectRegistration('${escHtml(r.id||'')}')">Refuser</button>`:status==='approved'&&!code?`<button class="btn btn-primary" onclick="generateRequestActivation('${escHtml(r.id||'')}',this)">Générer le code</button>`:'<button class="btn btn-outline" onclick="generateRequestActivation(\''+escHtml(r.id||'')+'\',this)">Regénérer le code</button>'}</div>
+    </article>`;
+  }).join('');
+}
+async function updateRequestStatus(id,status){
+  const {error}=await sb.from('registration_requests').update({status}).eq('id',id);
+  if(error)throw error;
+  const row=allRegistrationRequests.find(r=>String(r.id)===String(id));if(row)row.status=status;
+}
+async function generateRequestActivation(id,btn,options){
+  options=options||{};
+  const row=allRegistrationRequests.find(r=>String(r.id)===String(id)); if(!row)return;
+  if(row.status!=='approved'){toast('Approuve d’abord la demande.');return;}
+  if(btn){btn.disabled=true;btn.textContent='Génération…';}
+  try{
+    const days=20;
+    const plan=row.plan||row.subscription_plan||'free';
+    const {data,error}=await sb.rpc('generate_activation_key',{p_plan:plan,p_duration_days:days});
+    if(error)throw error;
+    const code=typeof data==='string'?data:(data?.code||data?.activation_code||JSON.stringify(data));
+    const expiresAt=new Date(Date.now()+days*86400000).toISOString();
+    row.activation_code=code; row.activation_expires_at=expiresAt; row.activation_days=days;
+    // Persist only when the corresponding columns exist; otherwise keep the code in the current request state.
+    try{
+      const up=await sb.from('registration_requests').update({activation_code:code,activation_expires_at:expiresAt}).eq('id',id);
+      if(up.error){
+        const up2=await sb.from('registration_requests').update({activation_code:code}).eq('id',id);
+        if(up2.error) console.warn('Activation columns unavailable:',up2.error.message);
+      }
+    }catch(e){console.warn('Activation persistence warning:',e);}
+    try{await sb.from('registration_requests').update({status:'approved'}).eq('id',id);}catch(e){}
+    renderRegistrationRequests();
+    try{await navigator.clipboard?.writeText(code);}catch(e){}
+    if(options.autoEmail && row.email){
+      await sendActivationByEmail(row.email,code,expiresAt);
+    }else{
+      toast('Code d’activation généré et copié ✓');
+    }
+  }catch(e){toast('Impossible de générer le code : '+(e.message||e));}
+  finally{if(btn){btn.disabled=false;btn.textContent='Générer le code';}}
+}
+async function approveAndGenerate(id,btn){
+  if(btn){btn.disabled=true;btn.textContent='Validation…';}
+  try{
+    await updateRequestStatus(id,'approved');
+    await generateRequestActivation(id,btn,{autoEmail:true});
+  }catch(e){
+    toast('Impossible d’approuver : '+(e.message||e));
+    if(btn){btn.disabled=false;btn.textContent='✓ Approuver + générer le code';}
+  }
+}
+async function rejectRegistration(id){
+  if(!confirm('Refuser cette demande de création de compte ?'))return;
+  try{await updateRequestStatus(id,'rejected');renderRegistrationRequests();toast('Demande refusée.');}catch(e){toast('Impossible de refuser : '+(e.message||e));}
+}
+function copyActivationCode(code){try{navigator.clipboard.writeText(code);toast('Code copié ✓');}catch(e){prompt('Copie ce code :',code);}}
+async function sendActivationByEmail(email,code,expiresAt){
+  if(!email||!code){toast('E-mail ou code manquant.');return {ok:false};}
+  try{
+    const client=await ensureSupabase();
+    const expiry=expiresAt?new Date(expiresAt).toLocaleString('fr-FR'):'dans 20 jours';
+    const {data,error}=await client.functions.invoke('send-siams-email',{
+      body:{
+        to:email,
+        subject:'',
+        html:'',
+        text:'',
+        template_key:'partner_activation',
+        variables:{
+          name:'Partenaire SIAMS',
+          email,
+          activation_code:code,
+          code,
+          expires_at:expiresAt||'',
+          expiry,
+          support_email:'serviceclientsiams.ci@gmail.com'
+        }
+      }
+    });
+    if(error) throw error;
+    toast('Code envoyé par e-mail SIAMS ✓');
+    return {ok:true,data};
+  }catch(e){
+    console.error('Activation e-mail SIAMS:',e);
+    toast('Échec de l’envoi automatique de l’e-mail.');
+    return {ok:false,error:e};
+  }
+}
+function copyActivationCode(code){try{navigator.clipboard.writeText(code);toast('Code copié ✓');}catch(e){prompt('Copie ce code :',code);}}
+document.getElementById('refreshRequestsBtn')?.addEventListener('click',loadRegistrationRequests);
+
+/* V62 — Synchronisation temps réel des demandes partenaires.
+   Une nouvelle inscription Supabase apparaît dans le dashboard sans rechargement manuel. */
+let registrationRequestsChannel=null;
+function startRegistrationRequestsRealtime(){
+  try{
+    if(registrationRequestsChannel || !sb) return;
+    registrationRequestsChannel=sb.channel('siams-registration-requests-live')
+      .on('postgres_changes',
+        {event:'*',schema:'public',table:'registration_requests'},
+        ()=>loadRegistrationRequests()
+      )
+      .subscribe();
+  }catch(e){console.warn('Realtime demandes indisponible:',e);}
+}
+const oldSwitchSection=window.switchSection;
+window.switchSection=function(id){oldSwitchSection(id);if(id==='demandes')loadRegistrationRequests();};
+
+/* ================= SIAMS V59 — intro + accueil après connexion ================= */
+(function(){
+  const intro=document.getElementById('siamsIntro');
+  const welcome=document.getElementById('welcomeOverlay');
+  const welcomeBtn=document.getElementById('welcomeBtn');
+  function hideIntro(){if(intro){intro.classList.add('hide');setTimeout(()=>intro.remove(),650);}}
+  setTimeout(hideIntro,1450);
+  if(welcomeBtn)welcomeBtn.addEventListener('click',()=>{welcome.style.display='none';});
+  window.showSiamsWelcome=function(email){
+    if(!welcome)return;
+    const name=(email||'').split('@')[0]||'Administrateur';
+    const title=document.getElementById('welcomeTitle');
+    const text=document.getElementById('welcomeText');
+    if(title)title.textContent='Bienvenue, '+name+' 👋';
+    if(text)text.textContent='La console du Service Client SIAMS est prête. Tu peux gérer les demandes de comptes, les activations, les boutiques, les commandes, les paiements et les contrôles depuis un seul espace.';
+    welcome.style.display='flex';
+  };
+})();
+
+checkSession();
+</script>
+
+<script id="siams-v61-enhancements">
+(function(){
+  // V61: expose a safe mail handoff for activation codes. No SMTP secret is stored in the HTML.
+  window.SiamsActivationEmail = function(email, code, expiresAt){ sendActivationByEmail(email,code,expiresAt); };
+  const style=document.createElement('style');
+  style.textContent='.v61-expired{opacity:.68}.v61-expiry{font-size:11px;color:var(--text-mid);margin-top:5px}.v61-mail{margin-top:7px;width:100%}';
+  document.head.appendChild(style);
+})();
+</script>
+</body>
+</html>
